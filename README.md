@@ -1,11 +1,14 @@
 # DevFlow
 
+![DevFlow Banner](./assets/devflow-banner.jpg)
+
 Project Overview & SaaS Platform Architecture.
 
 ## Project Structure
 
 ```text
 DevFlow/
+├── assets/            # Project images and media assets
 ├── frontend/          # Independent React + TypeScript + Vite frontend
 └── README.md
 ```
