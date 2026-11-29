@@ -1,0 +1,90 @@
+/* Shared DevFlow Logo Styles */
+.df-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: var(--df-text);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.df-logo:focus-visible {
+  outline: 2px solid var(--df-accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.df-logo-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background-color: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  padding: 5px;
+  overflow: hidden;
+}
+
+.df-logo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.df-logo-text {
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--df-text);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.df-logo-accent {
+  color: var(--df-accent);
+  font-weight: 800;
+  margin-left: 1px;
+}
+
+/* Size Presets */
+.df-logo--sm .df-logo-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  padding: 4px;
+}
+
+.df-logo--sm .df-logo-text {
+  font-size: 1.125rem;
+}
+
+.df-logo--md .df-logo-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  padding: 4px;
+}
+
+.df-logo--md .df-logo-text {
+  font-size: 1.25rem;
+}
+
+.df-logo--lg .df-logo-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  padding: 5px;
+}
+
+.df-logo--lg .df-logo-text {
+  font-size: 1.45rem;
+}
+
+/* Collapse to icon-only on narrow screens when space is limited */
+@media (max-width: 480px) {
+  .df-logo--responsive-icon .df-logo-text {
+    display: none;
+  }
+}

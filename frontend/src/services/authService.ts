@@ -18,13 +18,14 @@ export interface RegisterResponse {
 }
 
 /**
- * Sends user registration details via POST to http://localhost:5173/api/auth/register.
+ * Sends user registration details via POST to /api/auth/register (proxied to http://localhost:5173/api/auth/register).
  */
 export async function registerUser(payload: RegisterPayload): Promise<RegisterResponse> {
   const response = await axios.post<RegisterResponse>(
-    'http://localhost:5173/api/auth/register',
+    '/api/auth/register',
     payload,
     {
+      withCredentials: true,
       headers: {
         'Content-Type': 'application/json',
       },

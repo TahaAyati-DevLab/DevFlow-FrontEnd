@@ -1,6 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { Workflow } from 'lucide-react';
+import { DevFlowLogo } from '../common/DevFlowLogo';
 import '../../styles/auth.css';
 
 interface AuthLayoutProps {
@@ -26,14 +25,7 @@ export const AuthLayout = memo(function AuthLayout({
       <div className="auth-container">
         <section className="auth-card" aria-labelledby="auth-heading">
           <header className="auth-brand">
-            <Link to="/login" className="auth-logo" aria-label="DevFlow home">
-              <span className="auth-logo-mark" aria-hidden="true">
-                <Workflow size={19} strokeWidth={2.2} />
-              </span>
-              <span className="auth-logo-text">
-                DevFlow<span className="auth-logo-accent">/</span>
-              </span>
-            </Link>
+            <DevFlowLogo to="/login" size="lg" showSlash className="auth-logo" />
             <h1 id="auth-heading" className="auth-title">
               {title}
             </h1>
