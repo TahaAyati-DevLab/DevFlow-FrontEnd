@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Info, Loader2, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
@@ -17,12 +17,19 @@ type StatusBanner =
 const MAIL_ICON = <Mail size={17} />;
 
 export function LoginPage() {
+  const location = useLocation();
+  const verificationSuccess = (
+    location.state as { verificationSuccess?: string } | null
+  )?.verificationSuccess;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
   const [isLoading, setIsLoading] = useState(false);
-  const [status, setStatus] = useState<StatusBanner>(null);
+  const [status, setStatus] = useState<StatusBanner>(() =>
+    verificationSuccess ? { type: 'success', message: verificationSuccess } : null
+  );
 
   const handleEmailChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setEmail(e.target.value);

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import {
   AlertCircle,
@@ -107,6 +107,7 @@ const USERNAME_ICON = <AtSign size={17} />;
 const MAIL_ICON = <Mail size={17} />;
 
 export function RegisterPage() {
+  const navigate = useNavigate();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -181,6 +182,7 @@ export function RegisterPage() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoading) return;
     setStatus(null);
 
     if (step === 1) {
@@ -211,9 +213,14 @@ export function RegisterPage() {
         password,
       });
 
-      setStatus({
-        type: 'success',
-        message: data?.message || 'Account created successfully.',
+      const registeredEmail =
+        data?.user?.email?.trim() || data?.email?.trim() || email.trim();
+
+      navigate('/verify-email', {
+        state: {
+          email: registeredEmail,
+          message: data?.message,
+        },
       });
     } catch (error) {
       if (axios.isAxiosError(error)) {
