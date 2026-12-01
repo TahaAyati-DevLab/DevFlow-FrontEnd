@@ -1,23 +1,37 @@
-import { memo } from 'react';
-import { Link } from 'react-router-dom';
-import { Menu, LogIn } from 'lucide-react';
+import { memo, type ChangeEvent } from 'react';
+import { Menu, Search, Plus, Bell } from 'lucide-react';
 import { DevFlowLogo } from '../common/DevFlowLogo';
+import type { UserProfile } from '../../types/dashboard';
+import { getInitials } from '../../utils/userSession';
 
 interface NavbarProps {
   title?: string;
   onMenuToggle?: () => void;
-  /** When true, hides the logo on desktop where the Sidebar already displays it. */
   hasSidebar?: boolean;
+  searchQuery?: string;
+  onSearchChange?: (value: string) => void;
+  onCreateProject?: () => void;
+  user?: UserProfile;
 }
 
 /**
- * Top navigation bar with responsive DevFlow branding and mobile menu trigger.
+ * Top navigation bar with responsive DevFlow branding, search, and quick actions.
  */
 export const Navbar = memo(function Navbar({
   title = 'Dashboard',
   onMenuToggle,
   hasSidebar = true,
+  searchQuery = '',
+  onSearchChange,
+  onCreateProject,
+  user,
 }: NavbarProps) {
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    onSearchChange?.(e.target.value);
+  };
+
+  const initials = user ? getInitials(user.name) : 'DF';
+
   return (
     <header className="df-navbar">
       <div className="df-navbar-left">
@@ -40,10 +54,45 @@ export const Navbar = memo(function Navbar({
       </div>
 
       <div className="df-navbar-right">
-        <Link to="/login" className="df-navbar-auth-link">
-          <LogIn size={16} aria-hidden="true" />
-          <span>Sign in</span>
-        </Link>
+        {onSearchChange && (
+          <div className="df-navbar-search">
+            <Search size={15} className="df-navbar-search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              className="df-navbar-search-input"
+              placeholder="Search projects or tasks..."
+              value={searchQuery}
+              onChange={handleInputChange}
+              aria-label="Search projects or tasks"
+            />
+          </div>
+        )}
+
+        {onCreateProject && (
+          <button
+            type="button"
+            className="df-navbar-primary-btn"
+            onClick={onCreateProject}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span className="df-navbar-primary-label">New Project</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="df-navbar-icon-btn"
+          aria-label="Notifications"
+          title="Notifications"
+        >
+          <Bell size={17} aria-hidden="true" />
+        </button>
+
+        {user && (
+          <div className="df-navbar-avatar" title={`${user.name} (@${user.username})`}>
+            <span>{initials}</span>
+          </div>
+        )}
       </div>
     </header>
   );

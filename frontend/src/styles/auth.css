@@ -245,9 +245,14 @@
   transition: color 0.15s ease;
 }
 
-.auth-link-btn:hover {
+.auth-link-btn:hover:not(:disabled) {
   color: #22d3ee;
   text-decoration: underline;
+}
+
+.auth-link-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Alerts (Error / Success / Info) */

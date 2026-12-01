@@ -4,7 +4,7 @@ import '../../styles/auth.css';
 
 interface AuthLayoutProps {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
   hint?: ReactNode;
@@ -29,7 +29,7 @@ export const AuthLayout = memo(function AuthLayout({
             <h1 id="auth-heading" className="auth-title">
               {title}
             </h1>
-            <p className="auth-subtitle">{subtitle}</p>
+            {subtitle && <p className="auth-subtitle">{subtitle}</p>}
           </header>
 
           {children}

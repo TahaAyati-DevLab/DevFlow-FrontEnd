@@ -1,13 +1,10 @@
 import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
   AtSign,
-  CheckCircle2,
-  Info,
   Loader2,
   Mail,
   User,
@@ -15,91 +12,13 @@ import {
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
 import { PasswordInput } from '../../components/auth/PasswordInput';
-import { registerUser } from '../../services/authService';
+import { parseBackendError, registerUser } from '../../services/authService';
 
 interface RegisterFieldErrors {
   name?: string;
   username?: string;
   email?: string;
   password?: string;
-}
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-type StatusBanner =
-  | { type: 'error' | 'success' | 'info'; message: string }
-  | null;
-
-interface ValidationIssue {
-  field?: unknown;
-  message?: unknown;
-}
-
-type RawFieldErrors = Record<string, string | string[] | undefined>;
-
-function formatErrorsMessage(errors: unknown): string | undefined {
-  if (typeof errors === 'string') {
-    const trimmed = errors.trim();
-    return trimmed || undefined;
-  }
-
-  if (Array.isArray(errors)) {
-    const messages = errors
-      .map((item) => {
-        if (typeof item === 'string') {
-          return item.trim();
-        }
-        if (item && typeof item === 'object') {
-          const msg = (item as ValidationIssue).message;
-          return typeof msg === 'string' ? msg.trim() : '';
-        }
-        return '';
-      })
-      .filter(Boolean);
-    return messages.length > 0 ? messages.join(', ') : undefined;
-  }
-
-  if (errors && typeof errors === 'object') {
-    const messages = Object.values(errors as RawFieldErrors)
-      .flatMap((value) => (Array.isArray(value) ? value : [value]))
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    return messages.length > 0 ? messages.join(', ') : undefined;
-  }
-
-  return undefined;
-}
-
-function normalizeFieldErrors(errors: unknown): RegisterFieldErrors {
-  if (!errors || typeof errors !== 'object') {
-    return {};
-  }
-
-  const normalized: RegisterFieldErrors = {};
-
-  if (Array.isArray(errors)) {
-    for (const item of errors) {
-      if (!item || typeof item !== 'object') continue;
-      const { field, message } = item as ValidationIssue;
-      if (typeof field === 'string' && typeof message === 'string') {
-        const key = field.trim() as keyof RegisterFieldErrors;
-        const msg = message.trim();
-        if (key && msg && !normalized[key]) {
-          normalized[key] = msg;
-        }
-      }
-    }
-    return normalized;
-  }
-
-  for (const [key, value] of Object.entries(errors as RawFieldErrors)) {
-    const first = Array.isArray(value) ? value.find((v) => typeof v === 'string' && v.trim()) : value;
-    if (typeof first === 'string' && first.trim()) {
-      normalized[key as keyof RegisterFieldErrors] = first.trim();
-    }
-  }
-  return normalized;
 }
 
 const USER_ICON = <User size={17} />;
@@ -114,93 +33,54 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [status, setStatus] = useState<StatusBanner>(null);
 
   const handleNameChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setName(e.target.value);
     setFieldErrors((prev) => (prev.name ? { ...prev, name: undefined } : prev));
-    setStatus(null);
+    setRequestError(null);
   }, []);
 
   const handleUsernameChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setUsername(e.target.value);
     setFieldErrors((prev) => (prev.username ? { ...prev, username: undefined } : prev));
-    setStatus(null);
+    setRequestError(null);
   }, []);
 
   const handleEmailChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setEmail(e.target.value);
     setFieldErrors((prev) => (prev.email ? { ...prev, email: undefined } : prev));
-    setStatus(null);
+    setRequestError(null);
   }, []);
 
   const handlePasswordChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setPassword(e.target.value);
     setFieldErrors((prev) => (prev.password ? { ...prev, password: undefined } : prev));
-    setStatus(null);
+    setRequestError(null);
   }, []);
-
-  const validateStepOne = useCallback((): RegisterFieldErrors => {
-    const errors: RegisterFieldErrors = {};
-    const trimmedEmail = email.trim();
-
-    if (!trimmedEmail) {
-      errors.email = 'Email address is required.';
-    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      errors.email = 'Please enter a valid email address.';
-    }
-
-    if (!password) {
-      errors.password = 'Password is required.';
-    } else if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters.';
-    }
-
-    return errors;
-  }, [email, password]);
-
-  const validateStepTwo = useCallback((): RegisterFieldErrors => {
-    const errors: RegisterFieldErrors = {};
-
-    if (!name.trim()) {
-      errors.name = 'Full name is required.';
-    }
-
-    if (!username.trim()) {
-      errors.username = 'Username is required.';
-    }
-
-    return errors;
-  }, [name, username]);
 
   const handleBackStep = useCallback(() => {
-    setStatus(null);
-    setFieldErrors({});
+    setRequestError(null);
     setStep(1);
   }, []);
+
+  const isStepOneFilled = email.trim().length > 0 && password.length > 0;
+  const isStepTwoFilled =
+    isStepOneFilled && name.trim().length > 0 && username.trim().length > 0;
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (isLoading) return;
-    setStatus(null);
+    setRequestError(null);
 
     if (step === 1) {
-      const stepErrors = validateStepOne();
-      if (Object.keys(stepErrors).length > 0) {
-        setFieldErrors(stepErrors);
-        return;
-      }
-      setFieldErrors({});
+      if (!isStepOneFilled) return;
       setStep(2);
       return;
     }
 
-    const stepErrors = validateStepTwo();
-    if (Object.keys(stepErrors).length > 0) {
-      setFieldErrors(stepErrors);
-      return;
-    }
+    if (!isStepTwoFilled) return;
 
     setFieldErrors({});
     setIsLoading(true);
@@ -213,45 +93,40 @@ export function RegisterPage() {
         password,
       });
 
-      const registeredEmail =
-        data?.user?.email?.trim() || data?.email?.trim() || email.trim();
-
       navigate('/verify-email', {
         state: {
-          email: registeredEmail,
-          message: data?.message,
+          email: data.email,
+          message: data.message,
         },
       });
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        const responseData = error.response?.data as
-          | { message?: string; errors?: unknown }
-          | undefined;
+      const parsed = parseBackendError(error);
+      const nextFieldErrors: RegisterFieldErrors = {
+        name: parsed.fieldErrors.name,
+        username: parsed.fieldErrors.username,
+        email: parsed.fieldErrors.email,
+        password: parsed.fieldErrors.password,
+      };
 
-        const normalizedErrors = normalizeFieldErrors(responseData?.errors);
-        if (Object.keys(normalizedErrors).length > 0) {
-          setFieldErrors(normalizedErrors);
-          if (normalizedErrors.email || normalizedErrors.password) {
-            setStep(1);
-          }
-          return;
+      const hasFieldErrors = Object.values(nextFieldErrors).some(Boolean);
+      if (hasFieldErrors) {
+        setFieldErrors(nextFieldErrors);
+        if (nextFieldErrors.email || nextFieldErrors.password) {
+          setStep(1);
         }
+        return;
+      }
 
-        const errorsMessage = formatErrorsMessage(responseData?.errors);
+      if (parsed.statusCode === 409 && parsed.message) {
+        setFieldErrors({
+          email: parsed.message,
+          username: parsed.message,
+        });
+        return;
+      }
 
-        setStatus({
-          type: 'error',
-          message:
-            errorsMessage ||
-            responseData?.message ||
-            error.message ||
-            'Unable to complete registration. Please try again.',
-        });
-      } else {
-        setStatus({
-          type: 'error',
-          message: 'An unexpected error occurred. Please try again.',
-        });
+      if (parsed.message) {
+        setRequestError(parsed.message);
       }
     } finally {
       setIsLoading(false);
@@ -285,15 +160,6 @@ export function RegisterPage() {
           </div>
         </div>
 
-        {status && (
-          <div className={`auth-alert auth-alert--${status.type}`} role="alert">
-            {status.type === 'error' && <AlertCircle size={17} aria-hidden="true" />}
-            {status.type === 'success' && <CheckCircle2 size={17} aria-hidden="true" />}
-            {status.type === 'info' && <Info size={17} aria-hidden="true" />}
-            <span>{status.message}</span>
-          </div>
-        )}
-
         {step === 1 ? (
           <>
             <AuthInput
@@ -322,7 +188,11 @@ export function RegisterPage() {
               disabled={isLoading}
             />
 
-            <button type="submit" className="auth-submit-btn" disabled={isLoading}>
+            <button
+              type="submit"
+              className="auth-submit-btn"
+              disabled={isLoading || !isStepOneFilled}
+            >
               <span>Continue</span>
               <ArrowRight size={17} aria-hidden="true" />
             </button>
@@ -368,7 +238,11 @@ export function RegisterPage() {
                 <span>Back</span>
               </button>
 
-              <button type="submit" className="auth-submit-btn" disabled={isLoading}>
+              <button
+                type="submit"
+                className="auth-submit-btn"
+                disabled={isLoading || !isStepTwoFilled}
+              >
                 {isLoading ? (
                   <>
                     <Loader2 size={18} className="auth-spinner" aria-hidden="true" />
@@ -379,6 +253,13 @@ export function RegisterPage() {
                 )}
               </button>
             </div>
+
+            {requestError && (
+              <span className="auth-field-error" role="alert">
+                <AlertCircle size={13} aria-hidden="true" />
+                <span>{requestError}</span>
+              </span>
+            )}
           </>
         )}
       </form>

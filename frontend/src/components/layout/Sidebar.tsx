@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   FolderKanban,
@@ -9,34 +9,48 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  LogOut,
 } from 'lucide-react';
 import { DevFlowLogo } from '../common/DevFlowLogo';
+import type { DashboardSection, UserProfile } from '../../types/dashboard';
+import { clearUserProfile, getInitials } from '../../utils/userSession';
 
 interface SidebarProps {
   collapsed: boolean;
   mobileOpen: boolean;
+  activeSection: DashboardSection;
+  onSelectSection: (section: DashboardSection) => void;
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
+  user: UserProfile;
 }
 
-const NAV_ITEMS = [
-  { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-  { label: 'Projects', to: '/dashboard#projects', icon: FolderKanban },
-  { label: 'Tasks', to: '/dashboard#tasks', icon: CheckSquare },
-  { label: 'Team', to: '/dashboard#team', icon: Users },
-  { label: 'Settings', to: '/dashboard#settings', icon: Settings },
+const NAV_ITEMS: Array<{
+  id: DashboardSection;
+  label: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'projects', label: 'Projects', icon: FolderKanban },
+  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+  { id: 'team', label: 'Team', icon: Users },
+  { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
 /**
- * Collapsible application sidebar with DevFlow branding.
- * Uses the icon-only logo when collapsed to fit limited space.
+ * Collapsible application sidebar with DevFlow branding and section navigation.
  */
 export const Sidebar = memo(function Sidebar({
   collapsed,
   mobileOpen,
+  activeSection,
+  onSelectSection,
   onToggleCollapse,
   onCloseMobile,
+  user,
 }: SidebarProps) {
+  const initials = getInitials(user.name);
+
   return (
     <>
       {mobileOpen && (
@@ -89,22 +103,52 @@ export const Sidebar = memo(function Sidebar({
         </div>
 
         <nav className="df-sidebar-nav">
-          {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-            <NavLink
-              key={label}
-              to={to}
-              end={to === '/dashboard'}
-              className={({ isActive }) =>
-                `df-sidebar-link${isActive && to === '/dashboard' ? ' df-sidebar-link--active' : ''}`
-              }
-              onClick={onCloseMobile}
-              title={collapsed ? label : undefined}
-            >
-              <Icon size={18} className="df-sidebar-link-icon" aria-hidden="true" />
-              {!collapsed && <span className="df-sidebar-link-label">{label}</span>}
-            </NavLink>
-          ))}
+          {!collapsed && <span className="df-sidebar-group-label">Workspace</span>}
+          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+            const isActive = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`df-sidebar-link${isActive ? ' df-sidebar-link--active' : ''}`}
+                onClick={() => {
+                  onSelectSection(id);
+                  onCloseMobile();
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                title={collapsed ? label : undefined}
+              >
+                <Icon size={18} className="df-sidebar-link-icon" aria-hidden="true" />
+                {!collapsed && <span className="df-sidebar-link-label">{label}</span>}
+              </button>
+            );
+          })}
         </nav>
+
+        <div className="df-sidebar-footer">
+          <div className="df-sidebar-user" title={collapsed ? `${user.name} (${user.email})` : undefined}>
+            <span className="df-sidebar-user-avatar" aria-hidden="true">
+              {initials}
+            </span>
+            {!collapsed && (
+              <div className="df-sidebar-user-info">
+                <span className="df-sidebar-user-name">{user.name}</span>
+                <span className="df-sidebar-user-role">@{user.username}</span>
+              </div>
+            )}
+          </div>
+
+          <Link
+            to="/login"
+            className="df-sidebar-signout"
+            onClick={() => clearUserProfile()}
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut size={16} aria-hidden="true" />
+            {!collapsed && <span>Sign out</span>}
+          </Link>
+        </div>
       </aside>
     </>
   );

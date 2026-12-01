@@ -1,17 +1,33 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
+import type { DashboardSection, UserProfile } from '../types/dashboard';
 import '../styles/layout.css';
 
 interface MainLayoutProps {
   title?: string;
+  activeSection?: DashboardSection;
+  onSelectSection?: (section: DashboardSection) => void;
+  searchQuery?: string;
+  onSearchChange?: (value: string) => void;
+  onCreateProject?: () => void;
+  user: UserProfile;
   children?: ReactNode;
 }
 
 /**
  * Application shell combining the collapsible Sidebar and responsive Navbar.
  */
-export function MainLayout({ title = 'Dashboard', children }: MainLayoutProps) {
+export function MainLayout({
+  title = 'Dashboard',
+  activeSection = 'overview',
+  onSelectSection,
+  searchQuery = '',
+  onSearchChange,
+  onCreateProject,
+  user,
+  children,
+}: MainLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -27,13 +43,23 @@ export function MainLayout({ title = 'Dashboard', children }: MainLayoutProps) {
     setMobileMenuOpen(false);
   }, []);
 
+  const handleSectionSelect = useCallback(
+    (section: DashboardSection) => {
+      onSelectSection?.(section);
+    },
+    [onSelectSection]
+  );
+
   return (
     <div className="df-shell">
       <Sidebar
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
+        activeSection={activeSection}
+        onSelectSection={handleSectionSelect}
         onToggleCollapse={handleToggleCollapse}
         onCloseMobile={handleCloseMobile}
+        user={user}
       />
 
       <div className="df-shell-main">
@@ -41,29 +67,13 @@ export function MainLayout({ title = 'Dashboard', children }: MainLayoutProps) {
           title={title}
           onMenuToggle={handleToggleMobile}
           hasSidebar
+          searchQuery={searchQuery}
+          onSearchChange={onSearchChange}
+          onCreateProject={onCreateProject}
+          user={user}
         />
 
-        <main className="df-shell-content">
-          {children ?? (
-            <section className="df-dashboard-overview">
-              <h2 className="df-section-heading">Your Projects</h2>
-              <div className="df-stats-grid">
-                <div className="df-stat-card">
-                  <span className="df-stat-value">12</span>
-                  <span className="df-stat-label">Total Projects</span>
-                </div>
-                <div className="df-stat-card">
-                  <span className="df-stat-value">48</span>
-                  <span className="df-stat-label">Completed Tasks</span>
-                </div>
-                <div className="df-stat-card">
-                  <span className="df-stat-value">8</span>
-                  <span className="df-stat-label">Team Members</span>
-                </div>
-              </div>
-            </section>
-          )}
-        </main>
+        <main className="df-shell-content">{children}</main>
       </div>
     </div>
   );

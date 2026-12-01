@@ -4,68 +4,30 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
   type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { AlertCircle, ArrowLeft, Loader2, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/auth/AuthLayout';
-import { verifyEmail } from '../../services/authService';
+import { AuthInput } from '../../components/auth/AuthInput';
+import { parseBackendError, verifyEmail } from '../../services/authService';
+import { saveUserProfile } from '../../utils/userSession';
 
 const CODE_LENGTH = 6;
 const EMPTY_DIGITS = Array<string>(CODE_LENGTH).fill('');
+const MAIL_ICON = <Mail size={17} />;
 
 interface VerifyLocationState {
   email?: string;
   message?: string;
 }
 
-function extractServerError(error: unknown): string {
-  if (!axios.isAxiosError(error)) {
-    return 'An unexpected error occurred. Please try again.';
-  }
-
-  const data = error.response?.data as
-    | { message?: unknown; errors?: unknown }
-    | undefined;
-
-  if (typeof data?.errors === 'string' && data.errors.trim()) {
-    return data.errors.trim();
-  }
-
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors
-      .map((item) => {
-        if (typeof item === 'string') return item.trim();
-        if (item && typeof item === 'object' && 'message' in item) {
-          const msg = (item as { message?: unknown }).message;
-          return typeof msg === 'string' ? msg.trim() : '';
-        }
-        return '';
-      })
-      .filter(Boolean);
-    if (messages.length > 0) {
-      return messages.join(', ');
-    }
-  }
-
-  if (data?.errors && typeof data.errors === 'object') {
-    const messages = Object.values(data.errors as Record<string, unknown>)
-      .flatMap((val) => (Array.isArray(val) ? val : [val]))
-      .filter((val): val is string => typeof val === 'string' && Boolean(val.trim()))
-      .map((val) => val.trim());
-    if (messages.length > 0) {
-      return messages.join(', ');
-    }
-  }
-
-  if (typeof data?.message === 'string' && data.message.trim()) {
-    return data.message.trim();
-  }
-
-  return error.message || 'Verification failed. Please check your code and try again.';
+interface VerifyFieldErrors {
+  email?: string;
+  code?: string;
 }
 
 export function VerifyEmailPage() {
@@ -73,74 +35,71 @@ export function VerifyEmailPage() {
   const navigate = useNavigate();
   const locationState = location.state as VerifyLocationState | null;
 
-  const email = useMemo(() => {
+  const routeEmail = useMemo(() => {
     const stateEmail = locationState?.email?.trim();
     if (stateEmail) return stateEmail;
     const paramEmail = new URLSearchParams(location.search).get('email')?.trim();
     return paramEmail || '';
   }, [location.search, locationState?.email]);
 
+  const [manualEmail, setManualEmail] = useState(routeEmail);
   const [digits, setDigits] = useState<string[]>(EMPTY_DIGITS);
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<VerifyFieldErrors>({});
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const isSubmittingRef = useRef(false);
 
+  const activeEmail = routeEmail || manualEmail;
+  const isFormFilled =
+    activeEmail.trim().length > 0 && digits.every((digit) => digit.length > 0);
+
   useEffect(() => {
-    if (email) {
+    if (routeEmail) {
       inputRefs.current[0]?.focus();
     }
-  }, [email]);
+  }, [routeEmail]);
+
+  const handleManualEmailChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setManualEmail(e.target.value);
+    setFieldErrors((prev) => (prev.email ? { ...prev, email: undefined } : prev));
+  }, []);
 
   const submitCode = useCallback(
     async (codeToSubmit: string) => {
       if (isSubmittingRef.current || isLoading) return;
 
-      if (!email) {
-        setErrorMessage('Missing email address. Please register again to receive a verification code.');
-        return;
-      }
-
-      if (!/^\d{6}$/.test(codeToSubmit)) {
-        setErrorMessage('Please enter all 6 digits of your verification code.');
-        const firstEmptyIndex = digits.findIndex((d) => !d);
-        if (firstEmptyIndex !== -1) {
-          inputRefs.current[firstEmptyIndex]?.focus();
-        }
-        return;
-      }
-
       isSubmittingRef.current = true;
       setIsLoading(true);
-      setErrorMessage(null);
+      setFieldErrors({});
 
       try {
         const data = await verifyEmail({
-          email,
+          email: activeEmail,
           code: codeToSubmit,
         });
 
-        const hasAuthCredentials = Boolean(data?.token || data?.accessToken);
-        if (hasAuthCredentials) {
-          navigate('/dashboard', { replace: true });
-          return;
-        }
+        const verifiedUser = saveUserProfile(data.user);
 
-        navigate('/login', {
+        navigate('/dashboard', {
           replace: true,
           state: {
-            verificationSuccess:
-              data?.message || 'Your email has been verified. You can now sign in.',
+            user: verifiedUser,
+            statusMessage: data.message,
           },
         });
       } catch (error) {
-        setErrorMessage(extractServerError(error));
+        const parsed = parseBackendError(error);
+        if (parsed.statusCode === 409) {
+          setFieldErrors({ email: parsed.message });
+        } else {
+          setFieldErrors({ code: parsed.message });
+        }
       } finally {
         isSubmittingRef.current = false;
         setIsLoading(false);
       }
     },
-    [digits, email, isLoading, navigate]
+    [activeEmail, isLoading, navigate]
   );
 
   const handleDigitChange = useCallback(
@@ -155,11 +114,10 @@ export function VerifyEmailPage() {
           next[index] = '';
           return next;
         });
-        setErrorMessage(null);
+        setFieldErrors((prev) => (prev.code ? { ...prev, code: undefined } : prev));
         return;
       }
 
-      // Handle multi-character input (e.g. mobile autofill or quick typing)
       if (numericOnly.length > 1) {
         const next = [...digits];
         let cursor = index;
@@ -169,13 +127,17 @@ export function VerifyEmailPage() {
           cursor += 1;
         }
         setDigits(next);
-        setErrorMessage(null);
+        setFieldErrors((prev) => (prev.code ? { ...prev, code: undefined } : prev));
 
         const nextFocus = Math.min(cursor, CODE_LENGTH - 1);
         inputRefs.current[nextFocus]?.focus();
 
         const fullCode = next.join('');
-        if (fullCode.length === CODE_LENGTH && next.every(Boolean)) {
+        if (
+          activeEmail.trim().length > 0 &&
+          fullCode.length === CODE_LENGTH &&
+          next.every(Boolean)
+        ) {
           void submitCode(fullCode);
         }
         return;
@@ -184,18 +146,22 @@ export function VerifyEmailPage() {
       const next = [...digits];
       next[index] = numericOnly;
       setDigits(next);
-      setErrorMessage(null);
+      setFieldErrors((prev) => (prev.code ? { ...prev, code: undefined } : prev));
 
       if (index < CODE_LENGTH - 1) {
         inputRefs.current[index + 1]?.focus();
       }
 
       const fullCode = next.join('');
-      if (fullCode.length === CODE_LENGTH && next.every(Boolean)) {
+      if (
+        activeEmail.trim().length > 0 &&
+        fullCode.length === CODE_LENGTH &&
+        next.every(Boolean)
+      ) {
         void submitCode(fullCode);
       }
     },
-    [digits, isLoading, submitCode]
+    [activeEmail, digits, isLoading, submitCode]
   );
 
   const handleKeyDown = useCallback(
@@ -204,7 +170,7 @@ export function VerifyEmailPage() {
 
       if (e.key === 'Backspace') {
         e.preventDefault();
-        setErrorMessage(null);
+        setFieldErrors((prev) => (prev.code ? { ...prev, code: undefined } : prev));
 
         if (digits[index]) {
           const next = [...digits];
@@ -255,21 +221,26 @@ export function VerifyEmailPage() {
       }
 
       setDigits(next);
-      setErrorMessage(null);
+      setFieldErrors((prev) => (prev.code ? { ...prev, code: undefined } : prev));
 
       const nextFocus = Math.min(cursor, CODE_LENGTH - 1);
       inputRefs.current[nextFocus]?.focus();
 
       const fullCode = next.join('');
-      if (fullCode.length === CODE_LENGTH && next.every(Boolean)) {
+      if (
+        activeEmail.trim().length > 0 &&
+        fullCode.length === CODE_LENGTH &&
+        next.every(Boolean)
+      ) {
         void submitCode(fullCode);
       }
     },
-    [digits, isLoading, submitCode]
+    [activeEmail, digits, isLoading, submitCode]
   );
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!isFormFilled) return;
     void submitCode(digits.join(''));
   };
 
@@ -286,37 +257,49 @@ export function VerifyEmailPage() {
   return (
     <AuthLayout
       title="Verify Your Email"
-      subtitle="We sent a 6-digit verification code to your email."
+      subtitle={locationState?.message?.trim() || undefined}
       footer={footer}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        {email ? (
-          <div className="auth-email-badge" aria-label={`Verification email sent to ${email}`}>
-            <Mail size={15} aria-hidden="true" />
-            <span>{email}</span>
+        {routeEmail ? (
+          <div className="auth-field">
+            <div className="auth-email-badge" aria-label={`Verification email: ${routeEmail}`}>
+              <Mail size={15} aria-hidden="true" />
+              <span>{routeEmail}</span>
+            </div>
+            {fieldErrors.email && (
+              <span id="verify-email-error" className="auth-field-error" role="alert">
+                <AlertCircle size={13} aria-hidden="true" />
+                <span>{fieldErrors.email}</span>
+              </span>
+            )}
           </div>
         ) : (
-          <div className="auth-alert auth-alert--error" role="alert">
-            <AlertCircle size={17} aria-hidden="true" />
-            <span>
-              No email address was provided. Please{' '}
-              <Link to="/register">create an account</Link> first.
-            </span>
-          </div>
-        )}
-
-        {errorMessage && (
-          <div className="auth-alert auth-alert--error" role="alert">
-            <AlertCircle size={17} aria-hidden="true" />
-            <span>{errorMessage}</span>
-          </div>
+          <AuthInput
+            id="verify-email"
+            name="email"
+            type="email"
+            label="Email address"
+            value={manualEmail}
+            onChange={handleManualEmailChange}
+            placeholder="you@company.com"
+            icon={MAIL_ICON}
+            error={fieldErrors.email}
+            autoComplete="email"
+            disabled={isLoading}
+          />
         )}
 
         <div className="auth-otp-field">
           <span id="otp-label" className="auth-label">
             Verification code
           </span>
-          <div className="auth-otp-group" role="group" aria-labelledby="otp-label">
+          <div
+            className="auth-otp-group"
+            role="group"
+            aria-labelledby="otp-label"
+            aria-describedby={fieldErrors.code ? 'verify-code-error' : undefined}
+          >
             {digits.map((digit, index) => (
               <input
                 key={index}
@@ -333,18 +316,24 @@ export function VerifyEmailPage() {
                 onChange={(e) => handleDigitChange(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 onPaste={(e) => handlePaste(index, e)}
-                disabled={isLoading || !email}
-                aria-invalid={Boolean(errorMessage)}
-                className={`auth-otp-input${errorMessage ? ' auth-otp-input--error' : ''}`}
+                disabled={isLoading}
+                aria-invalid={Boolean(fieldErrors.code)}
+                className={`auth-otp-input${fieldErrors.code ? ' auth-otp-input--error' : ''}`}
               />
             ))}
           </div>
+          {fieldErrors.code && (
+            <span id="verify-code-error" className="auth-field-error" role="alert">
+              <AlertCircle size={13} aria-hidden="true" />
+              <span>{fieldErrors.code}</span>
+            </span>
+          )}
         </div>
 
         <button
           type="submit"
           className="auth-submit-btn"
-          disabled={isLoading || !email}
+          disabled={isLoading || !isFormFilled}
         >
           {isLoading ? (
             <>
