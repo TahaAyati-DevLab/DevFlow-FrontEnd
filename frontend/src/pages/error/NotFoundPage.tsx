@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Home } from 'lucide-react';
 import { DevFlowLogo } from '../../components/common/DevFlowLogo';
+import { getLastValidRoute } from '../../utils/navigationHistory';
 import { getUserProfile } from '../../utils/userSession';
 import '../../styles/notFound.css';
 
@@ -14,6 +15,14 @@ export interface NotFoundPageProps {
 
 const DEFAULT_MESSAGE =
   "The page you are looking for doesn't exist, has been moved, or is no longer available.";
+
+function formatDisplayPath(rawPath: string): string {
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
 
 /**
  * Custom 404 Not Found page consistent with the DevFlow dark-mode design system.
@@ -29,8 +38,10 @@ export function NotFoundPage({
 
   const hasSession = Boolean(getUserProfile());
   const homePath = hasSession ? '/dashboard' : '/login';
+  const lastValidRoute = getLastValidRoute();
   const displayMessage = message?.trim() || DEFAULT_MESSAGE;
-  const displayPath = requestPath?.trim() || location.pathname;
+  const rawDisplayPath = requestPath?.trim() || location.pathname;
+  const displayPath = rawDisplayPath ? formatDisplayPath(rawDisplayPath) : '';
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -43,6 +54,11 @@ export function NotFoundPage({
   const handleGoBack = () => {
     if (onReset) {
       onReset();
+      return;
+    }
+
+    if (lastValidRoute && lastValidRoute !== `${location.pathname}${location.search}`) {
+      navigate(lastValidRoute, { replace: true });
       return;
     }
 
@@ -87,23 +103,23 @@ export function NotFoundPage({
           )}
 
           <div className="df-notfound-actions">
-            <button
-              type="button"
-              className="df-notfound-btn df-notfound-btn--secondary"
-              onClick={handleGoBack}
-            >
-              <ArrowLeft size={17} aria-hidden="true" />
-              <span>Go Back</span>
-            </button>
-
             <Link
               to={homePath}
-              className="df-notfound-btn df-notfound-btn--primary"
+              className="df-notfound-btn df-notfound-btn--secondary"
               onClick={onReset}
             >
               <Home size={17} aria-hidden="true" />
               <span>Back to Home</span>
             </Link>
+
+            <button
+              type="button"
+              className="df-notfound-btn df-notfound-btn--primary"
+              onClick={handleGoBack}
+            >
+              <ArrowLeft size={17} aria-hidden="true" />
+              <span>Go Back</span>
+            </button>
           </div>
         </section>
       </div>
