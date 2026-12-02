@@ -21,24 +21,6 @@ interface LoginFieldErrors {
 }
 
 const MAIL_ICON = <Mail size={17} />;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function validateLoginForm(email: string, password: string): LoginFieldErrors {
-  const errors: LoginFieldErrors = {};
-  const trimmedEmail = email.trim();
-
-  if (!trimmedEmail) {
-    errors.email = 'Email address is required.';
-  } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-    errors.email = 'Please enter a valid email address.';
-  }
-
-  if (!password) {
-    errors.password = 'Password is required.';
-  }
-
-  return errors;
-}
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -65,30 +47,24 @@ export function LoginPage() {
     setRequestError(null);
   }, []);
 
+  const isFormFilled = email.trim().length > 0 && password.length > 0;
+
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isSubmittingRef.current || isLoading) return;
+    if (isSubmittingRef.current || isLoading || !isFormFilled) return;
 
     setRequestError(null);
-
-    const validationErrors = validateLoginForm(email, password);
-    if (validationErrors.email || validationErrors.password) {
-      setFieldErrors(validationErrors);
-      return;
-    }
-
-    const trimmedEmail = email.trim();
     setFieldErrors({});
     isSubmittingRef.current = true;
     setIsLoading(true);
 
     try {
       const data = await loginUser({
-        email: trimmedEmail,
+        email,
         password,
       });
 
-      const resolvedEmail = data.user?.email?.trim() || trimmedEmail;
+      const resolvedEmail = data.user?.email?.trim() || email.trim();
       const resolvedName =
         data.user?.name?.trim() || extractNameFromWelcomeMessage(data.message);
       const sessionUser = saveUserProfile({
@@ -112,7 +88,8 @@ export function LoginPage() {
         password: parsed.fieldErrors.password,
       };
 
-      if (nextFieldErrors.email || nextFieldErrors.password) {
+      const hasFieldErrors = Object.values(nextFieldErrors).some(Boolean);
+      if (hasFieldErrors) {
         setFieldErrors(nextFieldErrors);
         return;
       }
@@ -180,7 +157,7 @@ export function LoginPage() {
         <button
           type="submit"
           className="auth-submit-btn"
-          disabled={isLoading}
+          disabled={isLoading || !isFormFilled}
           aria-busy={isLoading}
         >
           {isLoading ? (
