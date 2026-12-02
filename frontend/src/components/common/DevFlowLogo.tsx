@@ -14,6 +14,8 @@ export interface DevFlowLogoProps {
   responsiveIconOnly?: boolean;
   /** Renders the subtle accent slash after the wordmark. */
   showSlash?: boolean;
+  /** Optional click handler when rendered as a Link. */
+  onClick?: () => void;
   className?: string;
 }
 
@@ -26,6 +28,7 @@ export const DevFlowLogo = memo(function DevFlowLogo({
   to,
   responsiveIconOnly = false,
   showSlash = false,
+  onClick,
   className = '',
 }: DevFlowLogoProps) {
   const classes = [
@@ -58,7 +61,7 @@ export const DevFlowLogo = memo(function DevFlowLogo({
 
   if (to) {
     return (
-      <Link to={to} className={classes} aria-label="DevFlow home">
+      <Link to={to} className={classes} aria-label="DevFlow home" onClick={onClick}>
         {content}
       </Link>
     );

@@ -1,12 +1,5 @@
 import axios from 'axios';
-
-const authApi = axios.create({
-  baseURL: '/api/auth',
-  withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-});
+import { apiClient } from './apiClient';
 
 export interface RegisterPayload {
   name: string;
@@ -104,7 +97,7 @@ export function parseBackendError(error: unknown): ParsedBackendError {
  * Sends user registration details via POST to /api/auth/register.
  */
 export async function registerUser(payload: RegisterPayload): Promise<RegisterResponse> {
-  const response = await authApi.post<RegisterResponse>('/register', payload);
+  const response = await apiClient.post<RegisterResponse>('/auth/register', payload);
   return response.data;
 }
 
@@ -112,6 +105,6 @@ export async function registerUser(payload: RegisterPayload): Promise<RegisterRe
  * Sends the email and verification code via POST to /api/auth/verify-email.
  */
 export async function verifyEmail(payload: VerifyEmailPayload): Promise<VerifyEmailResponse> {
-  const response = await authApi.post<VerifyEmailResponse>('/verify-email', payload);
+  const response = await apiClient.post<VerifyEmailResponse>('/auth/verify-email', payload);
   return response.data;
 }
