@@ -75,7 +75,10 @@ export function DashboardPage() {
     return <Navigate to="/login" replace />;
   }
 
-  const firstName = user.name.split(/\s+/)[0] || user.name;
+  const displayName = user.name?.trim() || user.email;
+  const firstName = user.name?.trim()
+    ? user.name.trim().split(/\s+/)[0] || displayName
+    : displayName;
 
   return (
     <MainLayout
@@ -268,18 +271,24 @@ export function DashboardPage() {
             </div>
 
             <dl className="df-settings-grid">
-              <div className="df-settings-item">
-                <dt>User ID</dt>
-                <dd>{user.id}</dd>
-              </div>
-              <div className="df-settings-item">
-                <dt>Full Name</dt>
-                <dd>{user.name}</dd>
-              </div>
-              <div className="df-settings-item">
-                <dt>Username</dt>
-                <dd>@{user.username}</dd>
-              </div>
+              {user.id && (
+                <div className="df-settings-item">
+                  <dt>User ID</dt>
+                  <dd>{user.id}</dd>
+                </div>
+              )}
+              {user.name && (
+                <div className="df-settings-item">
+                  <dt>Full Name</dt>
+                  <dd>{user.name}</dd>
+                </div>
+              )}
+              {user.username && (
+                <div className="df-settings-item">
+                  <dt>Username</dt>
+                  <dd>@{user.username}</dd>
+                </div>
+              )}
               <div className="df-settings-item">
                 <dt>Email Address</dt>
                 <dd>{user.email}</dd>

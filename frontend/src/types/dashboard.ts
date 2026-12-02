@@ -1,10 +1,13 @@
-import type { VerifiedUser } from '../services/authService';
-
 export type DashboardSection = 'overview' | 'projects' | 'tasks' | 'team' | 'settings';
 
 export type ProjectStatus = 'on-track' | 'in-review' | 'at-risk';
 
-export type UserProfile = VerifiedUser;
+export interface UserProfile {
+  id?: string;
+  name?: string;
+  username?: string;
+  email: string;
+}
 
 export interface ProjectItem {
   id: string;

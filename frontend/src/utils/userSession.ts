@@ -2,27 +2,34 @@ import type { UserProfile } from '../types/dashboard';
 
 const SESSION_KEY = 'devflow_user_profile';
 
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
+
 function isValidUserProfile(value: unknown): value is UserProfile {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<UserProfile>;
   return (
-    typeof candidate.id === 'string' &&
-    candidate.id.trim().length > 0 &&
-    typeof candidate.name === 'string' &&
-    candidate.name.trim().length > 0 &&
-    typeof candidate.username === 'string' &&
-    candidate.username.trim().length > 0 &&
     typeof candidate.email === 'string' &&
-    candidate.email.trim().length > 0
+    candidate.email.trim().length > 0 &&
+    isOptionalString(candidate.id) &&
+    isOptionalString(candidate.name) &&
+    isOptionalString(candidate.username)
   );
+}
+
+export function extractNameFromWelcomeMessage(message?: string): string | undefined {
+  if (!message) return undefined;
+  const match = message.trim().match(/^(.+?)\s+Welcome back[!.]?$/i);
+  return match?.[1]?.trim() || undefined;
 }
 
 export function saveUserProfile(profile: UserProfile): UserProfile {
   const sanitized: UserProfile = {
-    id: profile.id,
-    name: profile.name,
-    username: profile.username,
-    email: profile.email,
+    email: profile.email.trim(),
+    ...(profile.id?.trim() ? { id: profile.id.trim() } : {}),
+    ...(profile.name?.trim() ? { name: profile.name.trim() } : {}),
+    ...(profile.username?.trim() ? { username: profile.username.trim() } : {}),
   };
 
   try {

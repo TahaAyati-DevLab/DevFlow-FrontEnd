@@ -705,7 +705,8 @@
   .auth-otp-field,
   .auth-options-row,
   .auth-submit-btn,
-  .auth-actions-row {
+  .auth-actions-row,
+  .auth-form > .auth-field-error {
     grid-column: 1 / -1;
   }
 

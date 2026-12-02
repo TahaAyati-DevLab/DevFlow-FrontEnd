@@ -49,7 +49,13 @@ export const Sidebar = memo(function Sidebar({
   onCloseMobile,
   user,
 }: SidebarProps) {
-  const initials = getInitials(user.name);
+  const displayName = user.name?.trim() || user.email;
+  const initials = getInitials(displayName);
+  const secondaryLabel = user.username
+    ? `@${user.username}`
+    : user.name?.trim()
+      ? user.email
+      : undefined;
 
   return (
     <>
@@ -126,14 +132,25 @@ export const Sidebar = memo(function Sidebar({
         </nav>
 
         <div className="df-sidebar-footer">
-          <div className="df-sidebar-user" title={collapsed ? `${user.name} (${user.email})` : undefined}>
+          <div
+            className="df-sidebar-user"
+            title={
+              collapsed
+                ? user.name
+                  ? `${user.name} (${user.email})`
+                  : user.email
+                : undefined
+            }
+          >
             <span className="df-sidebar-user-avatar" aria-hidden="true">
               {initials}
             </span>
             {!collapsed && (
               <div className="df-sidebar-user-info">
-                <span className="df-sidebar-user-name">{user.name}</span>
-                <span className="df-sidebar-user-role">@{user.username}</span>
+                <span className="df-sidebar-user-name">{displayName}</span>
+                {secondaryLabel && (
+                  <span className="df-sidebar-user-role">{secondaryLabel}</span>
+                )}
               </div>
             )}
           </div>

@@ -1,5 +1,15 @@
 import axios, { type AxiosError, type AxiosInstance } from 'axios';
 
+declare module 'axios' {
+  export interface AxiosRequestConfig {
+    /**
+     * When true, prevents HTTP 404 responses on this request from triggering
+     * the global full-screen NotFoundPage view (e.g. login returning 404 for unknown user).
+     */
+    skipNotFoundInterceptor?: boolean;
+  }
+}
+
 export interface ServerNotFoundDetail {
   statusCode: number;
   message: string;
@@ -61,7 +71,11 @@ export function attachNotFoundInterceptor(instance: AxiosInstance): AxiosInstanc
   instance.interceptors.response.use(
     (response) => response,
     (error: unknown) => {
-      if (axios.isAxiosError(error) && error.response?.status === 404) {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.status === 404 &&
+        !error.config?.skipNotFoundInterceptor
+      ) {
         activeNotFoundHandler?.({
           statusCode: 404,
           message: extractNotFoundMessage(error.response.data),

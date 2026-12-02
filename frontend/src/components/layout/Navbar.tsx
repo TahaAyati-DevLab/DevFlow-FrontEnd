@@ -30,7 +30,13 @@ export const Navbar = memo(function Navbar({
     onSearchChange?.(e.target.value);
   };
 
-  const initials = user ? getInitials(user.name) : 'DF';
+  const displayName = user ? user.name?.trim() || user.email : 'DevFlow';
+  const initials = user ? getInitials(displayName) : 'DF';
+  const avatarTitle = user
+    ? user.username
+      ? `${displayName} (@${user.username})`
+      : displayName
+    : undefined;
 
   return (
     <header className="df-navbar">
@@ -89,7 +95,7 @@ export const Navbar = memo(function Navbar({
         </button>
 
         {user && (
-          <div className="df-navbar-avatar" title={`${user.name} (@${user.username})`}>
+          <div className="df-navbar-avatar" title={avatarTitle}>
             <span>{initials}</span>
           </div>
         )}
