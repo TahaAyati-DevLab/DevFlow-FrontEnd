@@ -14,7 +14,6 @@ import { AlertCircle, ArrowLeft, Loader2, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
 import { parseBackendError, verifyEmail } from '../../services/authService';
-import { saveUserProfile } from '../../utils/userSession';
 
 const CODE_LENGTH = 6;
 const EMPTY_DIGITS = Array<string>(CODE_LENGTH).fill('');
@@ -78,14 +77,11 @@ export function VerifyEmailPage() {
           code: codeToSubmit,
         });
 
-        const verifiedUser = saveUserProfile(data.user);
-
         navigate('/dashboard', {
           replace: true,
-          state: {
-            user: verifiedUser,
-            statusMessage: data.message,
-          },
+          state: data.message?.trim()
+            ? { statusMessage: data.message.trim() }
+            : undefined,
         });
       } catch (error) {
         const parsed = parseBackendError(error);

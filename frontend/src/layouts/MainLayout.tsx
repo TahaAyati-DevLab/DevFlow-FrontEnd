@@ -11,7 +11,7 @@ interface MainLayoutProps {
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
   onCreateProject?: () => void;
-  user: UserProfile;
+  user?: UserProfile | null;
   children?: ReactNode;
 }
 

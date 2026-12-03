@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Home } from 'lucide-react';
 import { DevFlowLogo } from '../../components/common/DevFlowLogo';
 import { getLastValidRoute } from '../../utils/navigationHistory';
-import { getUserProfile } from '../../utils/userSession';
 import '../../styles/notFound.css';
 
 export interface NotFoundPageProps {
@@ -36,9 +35,8 @@ export function NotFoundPage({
   const location = useLocation();
   const navigate = useNavigate();
 
-  const hasSession = Boolean(getUserProfile());
-  const homePath = hasSession ? '/dashboard' : '/login';
   const lastValidRoute = getLastValidRoute();
+  const homePath = '/login';
   const displayMessage = message?.trim() || DEFAULT_MESSAGE;
   const rawDisplayPath = requestPath?.trim() || location.pathname;
   const displayPath = rawDisplayPath ? formatDisplayPath(rawDisplayPath) : '';

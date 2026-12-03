@@ -2,7 +2,7 @@ import { memo, type ChangeEvent } from 'react';
 import { Menu, Search, Plus, Bell } from 'lucide-react';
 import { DevFlowLogo } from '../common/DevFlowLogo';
 import type { UserProfile } from '../../types/dashboard';
-import { getInitials } from '../../utils/userSession';
+import { getInitials } from '../../utils/userDisplay';
 
 interface NavbarProps {
   title?: string;
@@ -11,7 +11,7 @@ interface NavbarProps {
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
   onCreateProject?: () => void;
-  user?: UserProfile;
+  user?: UserProfile | null;
 }
 
 /**
@@ -30,11 +30,13 @@ export const Navbar = memo(function Navbar({
     onSearchChange?.(e.target.value);
   };
 
-  const displayName = user ? user.name?.trim() || user.email : 'DevFlow';
-  const initials = user ? getInitials(displayName) : 'DF';
-  const avatarTitle = user
-    ? user.username
-      ? `${displayName} (@${user.username})`
+  const displayName = user
+    ? user.name?.trim() || user.username?.trim() || user.email?.trim() || ''
+    : '';
+  const initials = displayName ? getInitials(displayName) : '';
+  const avatarTitle = user && displayName
+    ? user.username?.trim()
+      ? `${displayName} (@${user.username.trim()})`
       : displayName
     : undefined;
 
@@ -94,7 +96,7 @@ export const Navbar = memo(function Navbar({
           <Bell size={17} aria-hidden="true" />
         </button>
 
-        {user && (
+        {user && displayName && (
           <div className="df-navbar-avatar" title={avatarTitle}>
             <span>{initials}</span>
           </div>

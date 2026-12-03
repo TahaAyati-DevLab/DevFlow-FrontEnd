@@ -13,7 +13,6 @@ import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
 import { PasswordInput } from '../../components/auth/PasswordInput';
 import { loginUser, parseBackendError } from '../../services/authService';
-import { extractNameFromWelcomeMessage, saveUserProfile } from '../../utils/userSession';
 
 interface LoginFieldErrors {
   email?: string;
@@ -64,22 +63,11 @@ export function LoginPage() {
         password,
       });
 
-      const resolvedEmail = data.user?.email?.trim() || email.trim();
-      const resolvedName =
-        data.user?.name?.trim() || extractNameFromWelcomeMessage(data.message);
-      const sessionUser = saveUserProfile({
-        email: resolvedEmail,
-        ...(data.user?.id?.trim() ? { id: data.user.id.trim() } : {}),
-        ...(resolvedName ? { name: resolvedName } : {}),
-        ...(data.user?.username?.trim() ? { username: data.user.username.trim() } : {}),
-      });
-
       navigate('/dashboard', {
         replace: true,
-        state: {
-          user: sessionUser,
-          statusMessage: data.message?.trim() || undefined,
-        },
+        state: data.message?.trim()
+          ? { statusMessage: data.message.trim() }
+          : undefined,
       });
     } catch (error) {
       const parsed = parseBackendError(error);

@@ -6,7 +6,26 @@ export interface UserProfile {
   id?: string;
   name?: string;
   username?: string;
-  email: string;
+  email?: string;
+}
+
+export interface DashboardStats {
+  totalProjects?: number | null;
+  completedTasks?: number | null;
+  inProgressCount?: number | null;
+  completionRate?: number | null;
+  teamVelocity?: string | null;
+}
+
+export interface DashboardData {
+  message?: string;
+  user?: UserProfile;
+  stats?: DashboardStats;
+  projects: ProjectItem[];
+  tasks: TaskItem[];
+  activities: ActivityItem[];
+  weeklyThroughput: WeeklyThroughputPoint[];
+  teamMembers: TeamMemberItem[];
 }
 
 export interface ProjectItem {

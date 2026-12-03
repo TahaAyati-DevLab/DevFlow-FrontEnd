@@ -13,17 +13,19 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
 };
 
 export const ProjectCard = memo(function ProjectCard({ project }: ProjectCardProps) {
+  const members = Array.isArray(project.members) ? project.members : [];
   const progress =
     project.totalTasks > 0
       ? Math.round((project.completedTasks / project.totalTasks) * 100)
       : 0;
+  const statusLabel = STATUS_LABELS[project.status] ?? project.status;
 
   return (
     <article className="df-project-card">
       <div className="df-project-card-header">
         <span className="df-project-category">{project.category}</span>
         <span className={`df-status-pill df-status-pill--${project.status}`}>
-          {STATUS_LABELS[project.status]}
+          {statusLabel}
         </span>
       </div>
 
@@ -56,8 +58,8 @@ export const ProjectCard = memo(function ProjectCard({ project }: ProjectCardPro
 
       <div className="df-project-card-footer">
         <div className="df-avatar-stack" aria-label="Assigned members">
-          {project.members.map((initials) => (
-            <span key={initials} className="df-avatar-chip">
+          {members.map((initials, index) => (
+            <span key={`${initials}-${index}`} className="df-avatar-chip">
               {initials}
             </span>
           ))}

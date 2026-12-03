@@ -30,7 +30,7 @@ export const RecentActivityCard = memo(function RecentActivityCard({
       {activities.length > 0 ? (
         <ul className="df-activity-list">
           {activities.map((item) => {
-            const Icon = ACTIVITY_ICONS[item.type];
+            const Icon = ACTIVITY_ICONS[item.type] ?? CheckCircle2;
             return (
               <li key={item.id} className="df-activity-item">
                 <span className={`df-activity-icon df-activity-icon--${item.type}`} aria-hidden="true">

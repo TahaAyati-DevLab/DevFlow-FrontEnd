@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { NotFoundPage } from '../pages/error/NotFoundPage';
 import { registerNotFoundHandler, type ServerNotFoundDetail } from '../services/apiClient';
 import { saveLastValidRoute } from '../utils/navigationHistory';
-import { getUserProfile } from '../utils/userSession';
 
 interface NotFoundProviderProps {
   children: ReactNode;
@@ -43,7 +42,6 @@ export function NotFoundProvider({ children }: NotFoundProviderProps) {
   useEffect(() => {
     if (serverError) return;
     if (!VALID_APP_ROUTES.has(location.pathname)) return;
-    if (location.pathname === '/dashboard' && !getUserProfile()) return;
 
     saveLastValidRoute(`${location.pathname}${location.search}`);
   }, [location.pathname, location.search, serverError]);
