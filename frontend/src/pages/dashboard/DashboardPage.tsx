@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import axios from 'axios';
 import {
   AlertCircle,
   CheckCircle2,
+  Info,
   Loader2,
   RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { MainLayout } from '../../layouts/MainLayout';
+import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewCard';
 import { StatCards } from '../../components/dashboard/StatCards';
+import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
+import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
+import { SettingsSection } from '../../components/dashboard/SettingsSection';
 import { ProjectCard } from '../../components/dashboard/ProjectCard';
 import { TaskThroughputCard } from '../../components/dashboard/TaskThroughputCard';
 import { UpcomingTasksCard } from '../../components/dashboard/UpcomingTasksCard';
 import { RecentActivityCard } from '../../components/dashboard/RecentActivityCard';
+import { usePreferences } from '../../context/preferencesContext';
 import type {
   ActivityItem,
+  CategoryItem,
   DashboardData,
   DashboardSection,
   ProjectItem,
@@ -26,39 +32,41 @@ import type {
   WeeklyThroughputPoint,
 } from '../../types/dashboard';
 import { parseBackendError } from '../../services/apiClient';
+import { createCategory } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
+import {
+  LOGIN_WELCOME_DURATION_MS,
+  clearTransientLoginMessage,
+  readTransientLoginMessage,
+  startTransientLoginCountdown,
+  type TransientAuthNotice,
+} from '../../utils/transientAuthNotice';
 import { getInitials } from '../../utils/userDisplay';
+import { formatNumber } from '../../utils/formatLocale';
 import '../../styles/dashboard.css';
 
-const SECTION_TITLES: Record<DashboardSection, string> = {
-  overview: 'Dashboard',
-  projects: 'Projects',
-  tasks: 'Tasks',
-  team: 'Team',
-  settings: 'Settings',
-};
-
-const STATUS_FILTERS: Array<{ value: 'all' | ProjectStatus; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'on-track', label: 'On Track' },
-  { value: 'in-review', label: 'In Review' },
-  { value: 'at-risk', label: 'At Risk' },
-];
-
+const EMPTY_CATEGORIES: CategoryItem[] = [];
 const EMPTY_PROJECTS: ProjectItem[] = [];
 const EMPTY_TASKS: TaskItem[] = [];
 const EMPTY_ACTIVITIES: ActivityItem[] = [];
 const EMPTY_THROUGHPUT: WeeklyThroughputPoint[] = [];
 const EMPTY_TEAM_MEMBERS: TeamMemberItem[] = [];
 
-interface DashboardLocationState {
-  statusMessage?: string;
+interface ActionNotice {
+  id: number;
+  tone: 'info';
+  message: string;
+}
+
+function getCategoryDisplayTitle(category: CategoryItem): string {
+  const candidate = category as CategoryItem & { name?: unknown };
+  if (typeof category.title === 'string') return category.title;
+  if (typeof candidate.name === 'string') return candidate.name;
+  return '';
 }
 
 export function DashboardPage() {
-  const location = useLocation();
-  const locationState = location.state as DashboardLocationState | null;
-  const loginStatusMessage = locationState?.statusMessage?.trim() || null;
+  const { language, t } = usePreferences();
 
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -68,11 +76,60 @@ export function DashboardPage() {
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
-  const [dismissedStatusBanner, setDismissedStatusBanner] = useState(false);
+  const [welcomeNotice, setWelcomeNotice] = useState<TransientAuthNotice | null>(() =>
+    readTransientLoginMessage()
+  );
+
+  const [createdCategories, setCreatedCategories] = useState<CategoryItem[]>([]);
+  const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
+  const noticeCounterRef = useRef(0);
+
+  const isDashboardReady = !isLoading && !errorMessage && Boolean(dashboardData);
+
+  const sectionTitles: Record<DashboardSection, string> = useMemo(
+    () => ({
+      overview: t.nav.dashboard,
+      projects: t.nav.projects,
+      categories: t.nav.categories,
+      tasks: t.nav.tasks,
+      team: t.nav.team,
+      settings: t.nav.settings,
+    }),
+    [t.nav]
+  );
 
   useEffect(() => {
-    document.title = `DevFlow — ${SECTION_TITLES[activeSection]}`;
-  }, [activeSection]);
+    document.title = `DevFlow — ${sectionTitles[activeSection]}`;
+  }, [activeSection, sectionTitles]);
+
+  useEffect(() => {
+    if (!isDashboardReady || !welcomeNotice) return;
+
+    const noticeId = welcomeNotice.id;
+    const remainingMs = startTransientLoginCountdown(noticeId);
+    const timer = window.setTimeout(() => {
+      clearTransientLoginMessage(noticeId);
+      setWelcomeNotice((prev) => (prev?.id === noticeId ? null : prev));
+    }, remainingMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isDashboardReady, welcomeNotice]);
+
+  useEffect(() => {
+    if (!actionNotice) return;
+
+    const noticeId = actionNotice.id;
+    const timer = window.setTimeout(() => {
+      setActionNotice((prev) => (prev?.id === noticeId ? null : prev));
+    }, LOGIN_WELCOME_DURATION_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [actionNotice]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,7 +139,6 @@ export function DashboardPage() {
         if (controller.signal.aborted) return;
         setDashboardData(data);
         setErrorMessage(null);
-        setDismissedStatusBanner(false);
       })
       .catch((error: unknown) => {
         if (axios.isCancel(error) || controller.signal.aborted) return;
@@ -92,11 +148,9 @@ export function DashboardPage() {
         if (parsed.hasServerMessage && parsed.message) {
           setErrorMessage(parsed.message);
         } else if (parsed.statusCode && parsed.statusCode >= 500) {
-          setErrorMessage('An unexpected server error occurred. Please try again.');
+          setErrorMessage(t.states.errorServer);
         } else {
-          setErrorMessage(
-            parsed.message || 'Unable to load dashboard data. Please try again.'
-          );
+          setErrorMessage(parsed.message || t.states.errorDefault);
         }
       })
       .finally(() => {
@@ -107,7 +161,18 @@ export function DashboardPage() {
     return () => {
       controller.abort();
     };
-  }, [reloadNonce]);
+  }, [reloadNonce, t.states.errorDefault, t.states.errorServer]);
+
+  const showTransientActionNotice = useCallback((message: string) => {
+    noticeCounterRef.current += 1;
+    clearTransientLoginMessage();
+    setWelcomeNotice(null);
+    setActionNotice({
+      id: noticeCounterRef.current,
+      tone: 'info',
+      message,
+    });
+  }, []);
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
@@ -115,20 +180,67 @@ export function DashboardPage() {
     setReloadNonce((prev) => prev + 1);
   }, []);
 
-  const user = dashboardData?.user;
-  const displayName =
-    user?.name?.trim() || user?.username?.trim() || user?.email?.trim() || '';
-  const activeStatusMessage = !dismissedStatusBanner
-    ? dashboardData?.message || loginStatusMessage
-    : null;
+  const handleOpenCreateCategory = useCallback(() => {
+    setIsCreateCategoryOpen(true);
+  }, []);
 
+  const handleCloseCreateCategory = useCallback(() => {
+    setIsCreateCategoryOpen(false);
+  }, []);
+
+  const handleSelectNewProject = useCallback(() => {
+    showTransientActionNotice(t.states.projectCreateUnavailable);
+  }, [showTransientActionNotice, t.states.projectCreateUnavailable]);
+
+  const handleSelectNewTask = useCallback(() => {
+    showTransientActionNotice(t.states.taskCreateUnavailable);
+  }, [showTransientActionNotice, t.states.taskCreateUnavailable]);
+
+  const handleCreateCategory = useCallback(
+    async (title: string) => {
+      const created = await createCategory({ title });
+      setCreatedCategories((prev) => [...prev, created]);
+      showTransientActionNotice(
+        `${t.states.categoryCreatedPrefix}${created.title}${t.states.categoryCreatedSuffix}`
+      );
+    },
+    [
+      showTransientActionNotice,
+      t.states.categoryCreatedPrefix,
+      t.states.categoryCreatedSuffix,
+    ]
+  );
+
+  const handleDismissWelcomeNotice = useCallback(() => {
+    if (welcomeNotice) {
+      clearTransientLoginMessage(welcomeNotice.id);
+    }
+    setWelcomeNotice(null);
+  }, [welcomeNotice]);
+
+  const user = dashboardData?.user;
   const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const backendCategories = dashboardData?.categories ?? EMPTY_CATEGORIES;
+  const categories = useMemo(() => {
+    if (createdCategories.length === 0) return backendCategories;
+    const seenIds = new Set(backendCategories.map((cat) => cat.id));
+    const uniqueCreated = createdCategories.filter((cat) => !seenIds.has(cat.id));
+    return [...backendCategories, ...uniqueCreated];
+  }, [backendCategories, createdCategories]);
 
   const projects = dashboardData?.projects ?? EMPTY_PROJECTS;
   const tasks = dashboardData?.tasks ?? EMPTY_TASKS;
   const activities = dashboardData?.activities ?? EMPTY_ACTIVITIES;
   const weeklyThroughput = dashboardData?.weeklyThroughput ?? EMPTY_THROUGHPUT;
   const teamMembers = dashboardData?.teamMembers ?? EMPTY_TEAM_MEMBERS;
+
+  const filteredCategories = useMemo(() => {
+    if (!normalizedQuery) return categories;
+    return categories.filter((category) =>
+      getCategoryDisplayTitle(category).toLowerCase().includes(normalizedQuery)
+    );
+  }, [categories, normalizedQuery]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((project) => {
@@ -163,31 +275,97 @@ export function DashboardPage() {
     );
   }, [normalizedQuery, teamMembers]);
 
+  const emptyCategoriesMessage =
+    categories.length > 0 && filteredCategories.length === 0
+      ? t.categories.emptySearchTitle
+      : t.categories.emptyTitle;
+
+  const emptyCategoriesHint =
+    categories.length > 0 && filteredCategories.length === 0
+      ? t.categories.emptySearchHint
+      : t.categories.emptyHint;
+
   const emptyProjectsMessage =
     projects.length > 0 && filteredProjects.length === 0
-      ? 'No projects match the current filter.'
-      : 'No projects available.';
+      ? t.projects.emptyFiltered
+      : t.projects.emptyDefault;
 
   const emptyTasksMessage =
     tasks.length > 0 && filteredTasks.length === 0
-      ? 'No tasks match the current search.'
-      : 'No tasks available.';
+      ? t.tasksCard.emptySearch
+      : t.tasksCard.empty;
 
   const emptyTeamMessage =
     teamMembers.length > 0 && filteredTeamMembers.length === 0
-      ? 'No team members match the current search.'
-      : 'No team members available.';
+      ? t.team.emptySearch
+      : t.team.empty;
+
+  const handleViewAllCategories = useCallback(() => {
+    setActiveSection('categories');
+  }, []);
+
+  const handleViewAllProjects = useCallback(() => {
+    setActiveSection('projects');
+  }, []);
+
+  const statusFilters: Array<{ value: 'all' | ProjectStatus; label: string }> = useMemo(
+    () => [
+      { value: 'all', label: t.welcome.filterAll },
+      { value: 'on-track', label: t.welcome.filterOnTrack },
+      { value: 'in-review', label: t.welcome.filterInReview },
+      { value: 'at-risk', label: t.welcome.filterAtRisk },
+    ],
+    [
+      t.welcome.filterAll,
+      t.welcome.filterAtRisk,
+      t.welcome.filterInReview,
+      t.welcome.filterOnTrack,
+    ]
+  );
+
+  const presenceLabels: Record<TeamMemberItem['status'], string> = useMemo(
+    () => ({
+      online: t.team.online,
+      focus: t.team.focus,
+      offline: t.team.offline,
+    }),
+    [t.team.focus, t.team.offline, t.team.online]
+  );
 
   return (
     <MainLayout
-      title={SECTION_TITLES[activeSection]}
+      title={sectionTitles[activeSection]}
       activeSection={activeSection}
       onSelectSection={setActiveSection}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
+      onNewProject={handleSelectNewProject}
+      onNewCategory={handleOpenCreateCategory}
+      onNewTask={handleSelectNewTask}
       user={user}
     >
       <div className="df-dashboard">
+        {actionNotice && (
+          <div
+            className="df-status-banner df-status-banner--info"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="df-status-banner-body">
+              <Info size={17} aria-hidden="true" />
+              <span>{actionNotice.message}</span>
+            </div>
+            <button
+              type="button"
+              className="df-status-banner-close"
+              onClick={() => setActionNotice(null)}
+              aria-label={t.states.dismissNotification}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {isLoading && (
           <section
             className="df-card df-state-card"
@@ -196,10 +374,8 @@ export function DashboardPage() {
             aria-busy="true"
           >
             <Loader2 size={28} className="df-state-spinner" aria-hidden="true" />
-            <h2 className="df-state-title">Loading dashboard</h2>
-            <p className="df-state-message">
-              Retrieving your workspace data from the server...
-            </p>
+            <h2 className="df-state-title">{t.states.loadingTitle}</h2>
+            <p className="df-state-message">{t.states.loadingMessage}</p>
           </section>
         )}
 
@@ -208,7 +384,7 @@ export function DashboardPage() {
             <span className="df-state-icon df-state-icon--error" aria-hidden="true">
               <AlertCircle size={24} />
             </span>
-            <h2 className="df-state-title">Unable to load dashboard</h2>
+            <h2 className="df-state-title">{t.states.errorTitle}</h2>
             <p className="df-state-message">{errorMessage}</p>
             <div className="df-state-actions">
               <button
@@ -217,10 +393,10 @@ export function DashboardPage() {
                 onClick={handleRetry}
               >
                 <RefreshCw size={15} aria-hidden="true" />
-                <span>Retry</span>
+                <span>{t.states.retry}</span>
               </button>
               <Link to="/login" className="df-state-btn df-state-btn--secondary">
-                <span>Back to Sign In</span>
+                <span>{t.states.backToSignIn}</span>
               </Link>
             </div>
           </section>
@@ -228,58 +404,41 @@ export function DashboardPage() {
 
         {!isLoading && !errorMessage && dashboardData && (
           <>
-            {activeStatusMessage && (
-              <div className="df-status-banner df-status-banner--success" role="status">
+            {welcomeNotice && !actionNotice && (
+              <div
+                className="df-status-banner df-status-banner--welcome"
+                role="status"
+                aria-live="polite"
+              >
                 <div className="df-status-banner-body">
                   <CheckCircle2 size={17} aria-hidden="true" />
-                  <span>{activeStatusMessage}</span>
+                  <span>{welcomeNotice.message}</span>
                 </div>
                 <button
                   type="button"
                   className="df-status-banner-close"
-                  onClick={() => setDismissedStatusBanner(true)}
-                  aria-label="Dismiss notification"
+                  onClick={handleDismissWelcomeNotice}
+                  aria-label={t.states.dismissNotification}
                 >
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>
             )}
 
-            {/* Welcome Header */}
-            <section className="df-welcome-banner" aria-label="Workspace overview header">
-              <div className="df-welcome-copy">
-                <div className="df-welcome-eyebrow">
-                  <Sparkles size={14} aria-hidden="true" />
-                  <span>Engineering workspace</span>
-                </div>
-                <h2 className="df-welcome-title">
-                  {displayName ? `Welcome, ${displayName}` : 'Welcome'}
-                </h2>
-                <p className="df-welcome-subtitle">
-                  Track sprint velocity, active repositories, and team deliverables in one place.
-                </p>
-              </div>
-
-              <div className="df-filter-pills" role="tablist" aria-label="Filter projects by status">
-                {STATUS_FILTERS.map((filter) => (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={statusFilter === filter.value}
-                    className={`df-filter-pill${
-                      statusFilter === filter.value ? ' df-filter-pill--active' : ''
-                    }`}
-                    onClick={() => setStatusFilter(filter.value)}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-            </section>
-
             {activeSection === 'overview' && (
               <>
+                <WelcomeOverviewCard
+                  user={user}
+                  location={dashboardData.location}
+                  weather={dashboardData.weather}
+                  stats={dashboardData.stats}
+                  projects={projects}
+                  tasks={tasks}
+                  activities={activities}
+                  statusFilter={statusFilter}
+                  onStatusFilterChange={setStatusFilter}
+                />
+
                 <StatCards
                   totalProjects={dashboardData.stats?.totalProjects}
                   completedTasks={dashboardData.stats?.completedTasks}
@@ -288,19 +447,27 @@ export function DashboardPage() {
                   teamVelocity={dashboardData.stats?.teamVelocity}
                 />
 
+                <CategoriesSection
+                  categories={filteredCategories}
+                  emptyMessage={emptyCategoriesMessage}
+                  emptyHint={emptyCategoriesHint}
+                  onViewAll={handleViewAllCategories}
+                  layout="overview"
+                />
+
                 <div className="df-dashboard-grid">
                   <div className="df-dashboard-primary">
                     <section aria-labelledby="projects-heading">
                       <div className="df-section-header">
                         <h2 id="projects-heading" className="df-section-heading">
-                          Active Projects
+                          {t.projects.activeHeading}
                         </h2>
                         <button
                           type="button"
                           className="df-text-link-btn"
-                          onClick={() => setActiveSection('projects')}
+                          onClick={handleViewAllProjects}
                         >
-                          View all
+                          {t.projects.viewAll}
                         </button>
                       </div>
 
@@ -330,10 +497,31 @@ export function DashboardPage() {
 
             {activeSection === 'projects' && (
               <section aria-labelledby="all-projects-heading">
-                <div className="df-section-header">
+                <div className="df-section-header df-section-header--wrap">
                   <h2 id="all-projects-heading" className="df-section-heading">
-                    All Projects
+                    {t.projects.allHeading}
                   </h2>
+
+                  <div
+                    className="df-filter-pills"
+                    role="tablist"
+                    aria-label={t.welcome.filterAriaLabel}
+                  >
+                    {statusFilters.map((filter) => (
+                      <button
+                        key={filter.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={statusFilter === filter.value}
+                        className={`df-filter-pill${
+                          statusFilter === filter.value ? ' df-filter-pill--active' : ''
+                        }`}
+                        onClick={() => setStatusFilter(filter.value)}
+                      >
+                        {filter.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {filteredProjects.length > 0 ? (
@@ -348,6 +536,15 @@ export function DashboardPage() {
                   </div>
                 )}
               </section>
+            )}
+
+            {activeSection === 'categories' && (
+              <CategoriesSection
+                categories={filteredCategories}
+                emptyMessage={emptyCategoriesMessage}
+                emptyHint={emptyCategoriesHint}
+                layout="full"
+              />
             )}
 
             {activeSection === 'tasks' && (
@@ -372,7 +569,7 @@ export function DashboardPage() {
                 <div className="df-card-header">
                   <div>
                     <h2 id="team-heading" className="df-card-title">
-                      Team Members
+                      {t.team.heading}
                     </h2>
                   </div>
                 </div>
@@ -382,21 +579,26 @@ export function DashboardPage() {
                     {filteredTeamMembers.map((member) => (
                       <div key={member.id} className="df-team-row">
                         <div className="df-team-member-info">
-                          <span className="df-team-avatar" aria-hidden="true">
+                          <span className="df-team-avatar" aria-hidden="true" dir="ltr">
                             {member.name ? getInitials(member.name) : 'DF'}
                           </span>
                           <div>
-                            <div className="df-team-name">{member.name}</div>
+                            <div className="df-team-name">
+                              <bdi>{member.name}</bdi>
+                            </div>
                             <div className="df-team-role">
-                              {member.role} · {member.handle}
+                              <bdi>{member.role}</bdi> · <bdi dir="ltr">{member.handle}</bdi>
                             </div>
                           </div>
                         </div>
                         <div className="df-team-meta">
                           <span className={`df-presence-pill df-presence-pill--${member.status}`}>
-                            {member.status}
+                            {presenceLabels[member.status] ?? member.status}
                           </span>
-                          <span className="df-team-tasks">{member.activeTasks} active tasks</span>
+                          <span className="df-team-tasks">
+                            {formatNumber(member.activeTasks, language)}{' '}
+                            {t.team.activeTasksSuffix}
+                          </span>
                         </div>
                       </div>
                     ))}
@@ -409,56 +611,16 @@ export function DashboardPage() {
               </section>
             )}
 
-            {activeSection === 'settings' && (
-              <section className="df-card" aria-labelledby="settings-heading">
-                <div className="df-card-header">
-                  <div>
-                    <h2 id="settings-heading" className="df-card-title">
-                      Workspace Profile
-                    </h2>
-                    <p className="df-card-subtitle">
-                      Authenticated account details returned by the backend
-                    </p>
-                  </div>
-                </div>
-
-                {user && (user.id || user.name || user.username || user.email) ? (
-                  <dl className="df-settings-grid">
-                    {user.id && (
-                      <div className="df-settings-item">
-                        <dt>User ID</dt>
-                        <dd>{user.id}</dd>
-                      </div>
-                    )}
-                    {user.name && (
-                      <div className="df-settings-item">
-                        <dt>Full Name</dt>
-                        <dd>{user.name}</dd>
-                      </div>
-                    )}
-                    {user.username && (
-                      <div className="df-settings-item">
-                        <dt>Username</dt>
-                        <dd>@{user.username}</dd>
-                      </div>
-                    )}
-                    {user.email && (
-                      <div className="df-settings-item">
-                        <dt>Email Address</dt>
-                        <dd>{user.email}</dd>
-                      </div>
-                    )}
-                  </dl>
-                ) : (
-                  <div className="df-empty-state">
-                    <p>No user profile details available.</p>
-                  </div>
-                )}
-              </section>
-            )}
+            {activeSection === 'settings' && <SettingsSection user={user} />}
           </>
         )}
       </div>
+
+      <CreateCategoryModal
+        isOpen={isCreateCategoryOpen}
+        onClose={handleCloseCreateCategory}
+        onSubmit={handleCreateCategory}
+      />
     </MainLayout>
   );
 }

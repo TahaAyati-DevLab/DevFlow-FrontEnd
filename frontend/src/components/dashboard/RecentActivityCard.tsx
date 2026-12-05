@@ -1,6 +1,8 @@
 import { memo } from 'react';
 import { GitMerge, Rocket, CheckCircle2, FolderPlus } from 'lucide-react';
+import { usePreferences } from '../../context/preferencesContext';
 import type { ActivityItem } from '../../types/dashboard';
+import { toLocalizedDigits } from '../../utils/formatLocale';
 
 interface RecentActivityCardProps {
   activities: ActivityItem[];
@@ -16,14 +18,16 @@ const ACTIVITY_ICONS = {
 export const RecentActivityCard = memo(function RecentActivityCard({
   activities,
 }: RecentActivityCardProps) {
+  const { language, t } = usePreferences();
+
   return (
     <section className="df-card" aria-labelledby="recent-activity-heading">
       <div className="df-card-header">
         <div>
           <h2 id="recent-activity-heading" className="df-card-title">
-            Recent Activity
+            {t.activity.heading}
           </h2>
-          <p className="df-card-subtitle">Latest updates across your team</p>
+          <p className="df-card-subtitle">{t.activity.subtitle}</p>
         </div>
       </div>
 
@@ -39,11 +43,16 @@ export const RecentActivityCard = memo(function RecentActivityCard({
 
                 <div className="df-activity-body">
                   <p className="df-activity-text">
-                    <strong>{item.actor}</strong> {item.action}{' '}
-                    <span className="df-activity-target">{item.target}</span>
+                    <strong>
+                      <bdi>{item.actor}</bdi>
+                    </strong>{' '}
+                    <bdi>{item.action}</bdi>{' '}
+                    <span className="df-activity-target">
+                      <bdi>{item.target}</bdi>
+                    </span>
                   </p>
                   <span className="df-activity-meta">
-                    {item.project} · {item.timestamp}
+                    <bdi>{item.project}</bdi> · <bdi>{toLocalizedDigits(item.timestamp, language)}</bdi>
                   </span>
                 </div>
               </li>
@@ -52,7 +61,7 @@ export const RecentActivityCard = memo(function RecentActivityCard({
         </ul>
       ) : (
         <div className="df-empty-state">
-          <p>No recent activity.</p>
+          <p>{t.activity.empty}</p>
         </div>
       )}
     </section>

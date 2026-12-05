@@ -1,11 +1,13 @@
 import type {
   ActivityItem,
+  CategoryItem,
   DashboardData,
   DashboardStats,
   ProjectItem,
   TaskItem,
   TeamMemberItem,
   UserProfile,
+  WeatherSummary,
   WeeklyThroughputPoint,
 } from '../types/dashboard';
 import { apiClient } from './apiClient';
@@ -46,6 +48,7 @@ function readRecordArray<T>(value: unknown): T[] {
 function hasDirectDashboardKeys(record: UnknownRecord): boolean {
   return (
     'user' in record ||
+    'categories' in record ||
     'projects' in record ||
     'tasks' in record ||
     'stats' in record ||
@@ -107,6 +110,19 @@ function extractStats(source: UnknownRecord): DashboardStats {
   };
 }
 
+function extractWeather(source: UnknownRecord): WeatherSummary | undefined {
+  if (!isRecord(source.weather)) return undefined;
+  const summary = readString(source.weather.summary ?? source.weather.condition);
+  const temperature = readStringOrNumberAsString(
+    source.weather.temperature ?? source.weather.temp
+  );
+  if (!summary && !temperature) return undefined;
+  return {
+    ...(summary ? { summary } : {}),
+    ...(temperature ? { temperature } : {}),
+  };
+}
+
 /**
  * Normalizes a backend dashboard payload into DashboardData without fabricating user data.
  */
@@ -121,11 +137,16 @@ export function parseDashboardResponse(raw: unknown): DashboardData {
 
   const source = unwrapDashboardPayload(raw);
   const message = readString(source.message) ?? readString(raw.message);
+  const location = readString(source.location);
+  const weather = extractWeather(source);
 
   return {
     ...(message ? { message } : {}),
     user: extractUserProfile(source),
+    ...(location ? { location } : {}),
+    ...(weather ? { weather } : {}),
     stats: extractStats(source),
+    categories: readRecordArray<CategoryItem>(source.categories),
     projects: readRecordArray<ProjectItem>(source.projects),
     tasks: readRecordArray<TaskItem>(source.tasks ?? source.upcomingTasks),
     activities: readRecordArray<ActivityItem>(

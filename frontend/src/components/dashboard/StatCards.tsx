@@ -1,5 +1,7 @@
 import { memo } from 'react';
 import { FolderKanban, CheckCircle2, Clock, Zap } from 'lucide-react';
+import { usePreferences } from '../../context/preferencesContext';
+import { formatNumber, formatPercent, toLocalizedDigits } from '../../utils/formatLocale';
 
 interface StatCardsProps {
   totalProjects?: number | null;
@@ -16,31 +18,37 @@ export const StatCards = memo(function StatCards({
   completionRate,
   teamVelocity,
 }: StatCardsProps) {
+  const { language, t } = usePreferences();
+
   const stats = [
     {
-      label: 'Active Projects',
-      value: totalProjects != null ? String(totalProjects) : '—',
+      key: 'projects',
+      label: t.stats.activeProjects,
+      value: totalProjects != null ? formatNumber(totalProjects, language) : '—',
       meta: undefined,
       tone: 'accent' as const,
       icon: FolderKanban,
     },
     {
-      label: 'Completed Tasks',
-      value: completedTasks != null ? String(completedTasks) : '—',
-      meta: completionRate != null ? `${completionRate}%` : undefined,
-      tone: 'success' as const,
+      key: 'completed',
+      label: t.stats.completedTasks,
+      value: completedTasks != null ? formatNumber(completedTasks, language) : '—',
+      meta: completionRate != null ? formatPercent(completionRate, language) : undefined,
+      tone: 'accent' as const,
       icon: CheckCircle2,
     },
     {
-      label: 'In Progress',
-      value: inProgressCount != null ? String(inProgressCount) : '—',
+      key: 'progress',
+      label: t.stats.inProgress,
+      value: inProgressCount != null ? formatNumber(inProgressCount, language) : '—',
       meta: undefined,
       tone: 'warning' as const,
       icon: Clock,
     },
     {
-      label: 'Team Velocity',
-      value: teamVelocity ?? '—',
+      key: 'velocity',
+      label: t.stats.teamVelocity,
+      value: teamVelocity != null ? toLocalizedDigits(teamVelocity, language) : '—',
       meta: undefined,
       tone: 'accent' as const,
       icon: Zap,
@@ -48,17 +56,21 @@ export const StatCards = memo(function StatCards({
   ];
 
   return (
-    <section className="df-stats-grid" aria-label="Workspace statistics">
-      {stats.map(({ label, value, meta, tone, icon: Icon }) => (
-        <article key={label} className="df-stat-card">
+    <section className="df-stats-grid" aria-label={t.stats.sectionLabel}>
+      {stats.map(({ key, label, value, meta, tone, icon: Icon }) => (
+        <article key={key} className="df-stat-card">
           <div className="df-stat-top">
             <span className="df-stat-label">{label}</span>
             <span className={`df-stat-icon df-stat-icon--${tone}`} aria-hidden="true">
               <Icon size={16} />
             </span>
           </div>
-          <div className="df-stat-value">{value}</div>
-          {meta && <div className="df-stat-meta">{meta}</div>}
+          <div className="df-stat-bottom">
+            <div className="df-stat-value">
+              <bdi>{value}</bdi>
+            </div>
+            {meta && <div className="df-stat-meta">{meta}</div>}
+          </div>
         </article>
       ))}
     </section>

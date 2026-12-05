@@ -1,6 +1,17 @@
-export type DashboardSection = 'overview' | 'projects' | 'tasks' | 'team' | 'settings';
+export type DashboardSection =
+  | 'overview'
+  | 'projects'
+  | 'categories'
+  | 'tasks'
+  | 'team'
+  | 'settings';
 
 export type ProjectStatus = 'on-track' | 'in-review' | 'at-risk';
+
+export interface CategoryItem {
+  id: string;
+  title: string;
+}
 
 export interface UserProfile {
   id?: string;
@@ -17,10 +28,18 @@ export interface DashboardStats {
   teamVelocity?: string | null;
 }
 
+export interface WeatherSummary {
+  summary?: string;
+  temperature?: string;
+}
+
 export interface DashboardData {
   message?: string;
   user?: UserProfile;
+  location?: string;
+  weather?: WeatherSummary;
   stats?: DashboardStats;
+  categories: CategoryItem[];
   projects: ProjectItem[];
   tasks: TaskItem[];
   activities: ActivityItem[];

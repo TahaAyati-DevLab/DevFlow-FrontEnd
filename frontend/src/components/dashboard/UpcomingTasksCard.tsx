@@ -1,6 +1,8 @@
 import { memo } from 'react';
 import { Check } from 'lucide-react';
+import { usePreferences } from '../../context/preferencesContext';
 import type { TaskItem } from '../../types/dashboard';
+import { toLocalizedDigits } from '../../utils/formatLocale';
 
 interface UpcomingTasksCardProps {
   tasks: TaskItem[];
@@ -11,12 +13,14 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   tasks,
   onToggleTask,
 }: UpcomingTasksCardProps) {
+  const { language, t } = usePreferences();
+
   return (
     <section className="df-card" aria-labelledby="upcoming-tasks-heading">
       <div className="df-card-header">
         <div>
           <h2 id="upcoming-tasks-heading" className="df-card-title">
-            My Tasks
+            {t.tasksCard.heading}
           </h2>
         </div>
       </div>
@@ -41,20 +45,23 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
                 <span
                   className={`df-task-title${task.completed ? ' df-task-title--done' : ''}`}
                 >
-                  {task.title}
+                  <bdi>{task.title}</bdi>
                 </span>
                 <span className="df-task-meta">
-                  {task.project} · {task.dueLabel}
+                  <bdi>{task.project}</bdi> · <bdi>{toLocalizedDigits(task.dueLabel, language)}</bdi>
                 </span>
               </div>
 
-              <span className={`df-priority-dot df-priority-dot--${task.priority}`} title={`${task.priority} priority`} />
+              <span
+                className={`df-priority-dot df-priority-dot--${task.priority}`}
+                title={`${task.priority} ${t.tasksCard.prioritySuffix}`}
+              />
             </li>
           ))}
         </ul>
       ) : (
         <div className="df-empty-state">
-          <p>No tasks available.</p>
+          <p>{t.tasksCard.empty}</p>
         </div>
       )}
     </section>
