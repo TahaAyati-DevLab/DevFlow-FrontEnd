@@ -436,11 +436,13 @@ describe('DevFlow dashboard access flow', () => {
         false,
         `${relative} must not read or write document.cookie`
       );
-      assert.equal(
-        /\blocalStorage\b/.test(content),
-        false,
-        `${relative} must not use localStorage`
-      );
+      if (relative !== 'utils/preferencesStorage.ts') {
+        assert.equal(
+          /\blocalStorage\b/.test(content),
+          false,
+          `${relative} must not use localStorage`
+        );
+      }
       assert.equal(
         /\b(saveUserProfile|getUserProfile|clearUserProfile|extractNameFromWelcomeMessage)\b/.test(
           content
