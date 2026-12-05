@@ -12,7 +12,12 @@ import { AlertCircle, Loader2, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
 import { PasswordInput } from '../../components/auth/PasswordInput';
+import { usePreferences } from '../../context/preferencesContext';
 import { loginUser, parseBackendError } from '../../services/authService';
+import {
+  clearTransientLoginMessage,
+  setTransientLoginMessage,
+} from '../../utils/transientAuthNotice';
 
 interface LoginFieldErrors {
   email?: string;
@@ -23,6 +28,7 @@ const MAIL_ICON = <Mail size={17} />;
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const { t } = usePreferences();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
@@ -31,8 +37,9 @@ export function LoginPage() {
   const isSubmittingRef = useRef(false);
 
   useEffect(() => {
-    document.title = 'DevFlow — Sign In';
-  }, []);
+    document.title = `DevFlow — ${t.auth.signIn}`;
+    clearTransientLoginMessage();
+  }, [t.auth.signIn]);
 
   const handleEmailChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setEmail(e.target.value);
@@ -63,12 +70,8 @@ export function LoginPage() {
         password,
       });
 
-      navigate('/dashboard', {
-        replace: true,
-        state: data.message?.trim()
-          ? { statusMessage: data.message.trim() }
-          : undefined,
-      });
+      setTransientLoginMessage(data.message?.trim() || t.states.welcomeBackFallback);
+      navigate('/dashboard', { replace: true });
     } catch (error) {
       const parsed = parseBackendError(error);
       const nextFieldErrors: LoginFieldErrors = {
@@ -88,13 +91,11 @@ export function LoginPage() {
       }
 
       if (parsed.statusCode && parsed.statusCode >= 500) {
-        setRequestError('An unexpected server error occurred. Please try again.');
+        setRequestError(t.auth.unexpectedServerError);
         return;
       }
 
-      setRequestError(
-        parsed.message || 'Unable to connect to the server. Please try again.'
-      );
+      setRequestError(parsed.message || t.auth.serverConnectError);
     } finally {
       isSubmittingRef.current = false;
       setIsLoading(false);
@@ -104,16 +105,16 @@ export function LoginPage() {
   const footer = useMemo(
     () => (
       <>
-        Don&apos;t have an account? <Link to="/register">Create account</Link>
+        {t.auth.noAccount} <Link to="/register">{t.auth.createAccountLink}</Link>
       </>
     ),
-    []
+    [t.auth.createAccountLink, t.auth.noAccount]
   );
 
   return (
     <AuthLayout
-      title="Welcome back"
-      subtitle="Sign in to your DevFlow workspace"
+      title={t.auth.loginTitle}
+      subtitle={t.auth.loginSubtitle}
       footer={footer}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -121,10 +122,10 @@ export function LoginPage() {
           id="login-email"
           name="email"
           type="email"
-          label="Email address"
+          label={t.auth.emailLabel}
           value={email}
           onChange={handleEmailChange}
-          placeholder="you@company.com"
+          placeholder={t.auth.emailPlaceholder}
           icon={MAIL_ICON}
           error={fieldErrors.email}
           autoComplete="email"
@@ -134,7 +135,7 @@ export function LoginPage() {
         <PasswordInput
           id="login-password"
           name="password"
-          label="Password"
+          label={t.auth.passwordLabel}
           value={password}
           onChange={handlePasswordChange}
           error={fieldErrors.password}
@@ -151,10 +152,10 @@ export function LoginPage() {
           {isLoading ? (
             <>
               <Loader2 size={18} className="auth-spinner" aria-hidden="true" />
-              <span>Signing in...</span>
+              <span>{t.auth.signingIn}</span>
             </>
           ) : (
-            <span>Sign in</span>
+            <span>{t.auth.signIn}</span>
           )}
         </button>
 

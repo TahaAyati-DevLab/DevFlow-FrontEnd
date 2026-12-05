@@ -12,7 +12,7 @@
   background-color: var(--df-bg);
   background-image: radial-gradient(
     ellipse 80% 50% at 50% 0%,
-    rgba(6, 182, 212, 0.09),
+    rgba(10, 132, 255, 0.1),
     transparent 65%
   );
   overflow-x: hidden;
@@ -153,16 +153,16 @@
 .df-notfound-btn--primary {
   border: none;
   background-color: var(--df-accent);
-  color: #09090b;
+  color: var(--lg-on-accent-text, #f8fafc);
 }
 
 .df-notfound-btn--primary:hover {
-  background-color: #22d3ee;
-  color: #09090b;
+  background-color: var(--df-accent-hover);
+  color: var(--lg-on-accent-text, #f8fafc);
 }
 
 .df-notfound-btn--primary:focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--df-text);
 }
 
 .df-notfound-btn--secondary {

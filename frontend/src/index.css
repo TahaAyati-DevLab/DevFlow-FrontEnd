@@ -1,21 +1,50 @@
 :root {
-  --df-bg: #09090b;
-  --df-surface: #18181b;
-  --df-border: #27272a;
-  --df-text-muted: #a1a1aa;
+  --df-bg: #050507;
+  --df-surface: rgba(28, 28, 30, 0.56);
+  --df-border: rgba(255, 255, 255, 0.12);
+  --df-text-muted: #8e8e93;
   --df-text: #ffffff;
-  --df-accent: #06b6d4;
-  --df-accent-hover: #0891b2;
-  --df-accent-glow: rgba(6, 182, 212, 0.16);
-  --df-error: #ef4444;
-  --df-error-bg: rgba(239, 68, 68, 0.1);
-  --df-error-border: rgba(239, 68, 68, 0.35);
-  --df-success: #10b981;
-  --df-success-bg: rgba(16, 185, 129, 0.1);
-  --df-success-border: rgba(16, 185, 129, 0.35);
-  --df-warning: #f59e0b;
+  --df-accent: #0a84ff;
+  --df-accent-hover: #409cff;
+  --df-accent-glow: rgba(10, 132, 255, 0.18);
+  --df-error: #ff453a;
+  --df-error-bg: rgba(255, 69, 58, 0.14);
+  --df-error-border: rgba(255, 69, 58, 0.35);
+  --df-success: #0a84ff;
+  --df-success-bg: rgba(10, 132, 255, 0.14);
+  --df-success-border: rgba(10, 132, 255, 0.35);
+  --df-warning: #ff9f0a;
+  --df-warning-bg: rgba(255, 159, 10, 0.14);
+  --df-warning-border: rgba(255, 159, 10, 0.35);
+  --df-info: #0a84ff;
+  --df-info-bg: rgba(10, 132, 255, 0.14);
+  --df-info-border: rgba(10, 132, 255, 0.35);
 
-  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  /* Centralized Apple Liquid Glass Tokens (Dark Mode) */
+  --lg-canvas: #050507;
+  --lg-surface: rgba(28, 28, 30, 0.54);
+  --lg-surface-card-hover: rgba(38, 38, 42, 0.64);
+  --lg-surface-elevated: rgba(28, 28, 32, 0.86);
+  --lg-surface-inset: rgba(255, 255, 255, 0.045);
+  --lg-surface-hover: rgba(255, 255, 255, 0.085);
+  --lg-border: rgba(255, 255, 255, 0.12);
+  --lg-border-strong: rgba(255, 255, 255, 0.22);
+  --lg-highlight: rgba(255, 255, 255, 0.14);
+  --lg-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14), 0 6px 22px rgba(0, 0, 0, 0.36);
+  --lg-shadow-float: inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 14px 36px rgba(0, 0, 0, 0.48);
+  --lg-blur: blur(12px) saturate(135%);
+  --lg-fallback-surface: #18181b;
+  --lg-fallback-elevated: #1c1c1f;
+  --lg-backdrop-scrim: rgba(5, 5, 7, 0.68);
+  --lg-pill-active-bg: #ffffff;
+  --lg-pill-active-text: #050507;
+  --lg-on-accent-text: #f8fafc;
+  --lg-avatar-bg: rgba(28, 28, 32, 0.92);
+  --lg-orb-blue: rgba(10, 132, 255, 0.15);
+  --lg-orb-indigo: rgba(94, 92, 230, 0.15);
+
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto,
+    Oxygen, Ubuntu, Cantarell, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color-scheme: dark;
@@ -25,6 +54,69 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme='light'] {
+  --df-bg: #e6e6e2;
+  --df-surface: rgba(244, 244, 240, 0.72);
+  --df-border: rgba(24, 26, 32, 0.12);
+  --df-text-muted: #545965;
+  --df-text: #1c1e24;
+  --df-accent: #006be6;
+  --df-accent-hover: #0058c2;
+  --df-accent-glow: rgba(0, 107, 230, 0.16);
+  --df-error: #c82333;
+  --df-error-bg: rgba(200, 35, 51, 0.1);
+  --df-error-border: rgba(200, 35, 51, 0.28);
+  --df-success: #006be6;
+  --df-success-bg: rgba(0, 107, 230, 0.1);
+  --df-success-border: rgba(0, 107, 230, 0.28);
+  --df-warning: #b45309;
+  --df-warning-bg: rgba(180, 83, 9, 0.11);
+  --df-warning-border: rgba(180, 83, 9, 0.28);
+  --df-info: #006be6;
+  --df-info-bg: rgba(0, 107, 230, 0.1);
+  --df-info-border: rgba(0, 107, 230, 0.28);
+
+  --lg-canvas: #e6e6e2;
+  --lg-surface: rgba(244, 244, 240, 0.72);
+  --lg-surface-card-hover: rgba(248, 248, 244, 0.84);
+  --lg-surface-elevated: rgba(246, 246, 242, 0.92);
+  --lg-surface-inset: rgba(24, 26, 32, 0.055);
+  --lg-surface-hover: rgba(24, 26, 32, 0.09);
+  --lg-border: rgba(24, 26, 32, 0.12);
+  --lg-border-strong: rgba(24, 26, 32, 0.22);
+  --lg-highlight: rgba(255, 255, 255, 0.5);
+  --lg-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.55), 0 6px 20px rgba(20, 24, 34, 0.07);
+  --lg-shadow-float: inset 0 1px 0 0 rgba(255, 255, 255, 0.62), 0 14px 32px rgba(20, 24, 34, 0.14);
+  --lg-fallback-surface: #f1f1ed;
+  --lg-fallback-elevated: #f5f5f1;
+  --lg-backdrop-scrim: rgba(20, 24, 34, 0.36);
+  --lg-pill-active-bg: #23262f;
+  --lg-pill-active-text: #f5f5f2;
+  --lg-on-accent-text: #f8fafc;
+  --lg-avatar-bg: #e7e8ec;
+  --lg-orb-blue: rgba(0, 110, 230, 0.11);
+  --lg-orb-indigo: rgba(94, 92, 230, 0.1);
+
+  color-scheme: light;
+}
+
+:root[dir='rtl'] {
+  font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
+  line-height: 1.65;
+}
+
+:root[dir='rtl'] *:not(.df-logo-text),
+:root[dir='rtl'] *::before,
+:root[dir='rtl'] *::after {
+  letter-spacing: 0;
+}
+
+:root[dir='rtl'] .df-sidebar-group-label,
+:root[dir='rtl'] .df-welcome-eyebrow,
+:root[dir='rtl'] .df-stat-label {
+  text-transform: none;
 }
 
 *,
@@ -51,14 +143,63 @@ body {
 a {
   color: var(--df-accent);
   text-decoration: none;
-  transition: color 0.2s ease;
+  transition: color 0.18s ease;
 }
 
 a:hover {
-  color: #22d3ee;
+  color: var(--df-accent-hover);
 }
 
 button,
 input {
   font-family: inherit;
+}
+
+/* Lightweight GPU-free Radial Ambient Glow Orbs */
+.df-ambient-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+}
+
+.df-ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.df-ambient-orb--blue-top {
+  width: 680px;
+  height: 680px;
+  top: -240px;
+  inset-inline-start: -180px;
+  background: radial-gradient(circle, var(--lg-orb-blue) 0%, transparent 68%);
+}
+
+.df-ambient-orb--indigo-mid {
+  width: 720px;
+  height: 720px;
+  top: 4%;
+  inset-inline-end: -220px;
+  background: radial-gradient(circle, var(--lg-orb-indigo) 0%, transparent 68%);
+}
+
+.df-ambient-orb--blue-bottom {
+  width: 620px;
+  height: 620px;
+  bottom: -240px;
+  left: 26%;
+  background: radial-gradient(circle, var(--lg-orb-blue) 0%, transparent 68%);
+}
+
+@media (max-width: 640px) {
+  .df-ambient-orb--blue-top,
+  .df-ambient-orb--indigo-mid,
+  .df-ambient-orb--blue-bottom {
+    width: 420px;
+    height: 420px;
+  }
 }

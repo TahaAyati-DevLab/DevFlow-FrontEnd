@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
+import { usePreferences } from '../../context/preferencesContext';
 import devflowLogo from '../../assets/devflow-logo.png';
 import '../../styles/logo.css';
 
@@ -31,6 +32,7 @@ export const DevFlowLogo = memo(function DevFlowLogo({
   onClick,
   className = '',
 }: DevFlowLogoProps) {
+  const { t } = usePreferences();
   const classes = [
     'df-logo',
     `df-logo--${size}`,
@@ -61,7 +63,7 @@ export const DevFlowLogo = memo(function DevFlowLogo({
 
   if (to) {
     return (
-      <Link to={to} className={classes} aria-label="DevFlow home" onClick={onClick}>
+      <Link to={to} className={classes} aria-label={t.nav.devflowHome} onClick={onClick}>
         {content}
       </Link>
     );

@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { NotFoundPage } from '../pages/error/NotFoundPage';
 import { registerNotFoundHandler, type ServerNotFoundDetail } from '../services/apiClient';
 import { saveLastValidRoute } from '../utils/navigationHistory';
+import { clearActivatedTransientLoginMessage } from '../utils/transientAuthNotice';
 
 interface NotFoundProviderProps {
   children: ReactNode;
@@ -38,6 +39,12 @@ export function NotFoundProvider({ children }: NotFoundProviderProps) {
       setServerError(null);
     }
   }, [location.key]);
+
+  useEffect(() => {
+    if (location.pathname !== '/dashboard' || serverError) {
+      clearActivatedTransientLoginMessage();
+    }
+  }, [location.pathname, serverError]);
 
   useEffect(() => {
     if (serverError) return;

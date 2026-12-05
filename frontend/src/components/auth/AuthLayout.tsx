@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react';
+import { AmbientOrbs } from '../common/AmbientOrbs';
 import { DevFlowLogo } from '../common/DevFlowLogo';
 import '../../styles/auth.css';
 
@@ -22,6 +23,7 @@ export const AuthLayout = memo(function AuthLayout({
 }: AuthLayoutProps) {
   return (
     <main className="auth-page">
+      <AmbientOrbs />
       <div className="auth-container">
         <section className="auth-card" aria-labelledby="auth-heading">
           <header className="auth-brand">

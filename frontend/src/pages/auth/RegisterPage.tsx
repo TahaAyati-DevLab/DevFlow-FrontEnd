@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -12,7 +12,9 @@ import {
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
 import { PasswordInput } from '../../components/auth/PasswordInput';
+import { usePreferences } from '../../context/preferencesContext';
 import { parseBackendError, registerUser } from '../../services/authService';
+import { formatNumber } from '../../utils/formatLocale';
 
 interface RegisterFieldErrors {
   name?: string;
@@ -27,6 +29,7 @@ const MAIL_ICON = <Mail size={17} />;
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const { language, t, isRtl } = usePreferences();
   const [step, setStep] = useState<1 | 2>(1);
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
@@ -35,6 +38,10 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
   const [requestError, setRequestError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    document.title = `DevFlow — ${t.auth.registerTitle}`;
+  }, [t.auth.registerTitle]);
 
   const handleNameChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
     setName(e.target.value);
@@ -136,23 +143,27 @@ export function RegisterPage() {
   const footer = useMemo(
     () => (
       <>
-        Already have an account? <Link to="/login">Sign in</Link>
+        {t.auth.alreadyHaveAccount} <Link to="/login">{t.auth.signInLink}</Link>
       </>
     ),
-    []
+    [t.auth.alreadyHaveAccount, t.auth.signInLink]
   );
+
+  const stepLabel = t.auth.stepOf.replace('{step}', formatNumber(step, language));
+  const NextIcon = isRtl ? ArrowLeft : ArrowRight;
+  const BackIcon = isRtl ? ArrowRight : ArrowLeft;
 
   return (
     <AuthLayout
-      title="Create your account"
-      subtitle="Start managing projects and workflows with DevFlow"
+      title={t.auth.registerTitle}
+      subtitle={t.auth.registerSubtitle}
       footer={footer}
     >
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
-        <div className="auth-steps" aria-label={`Step ${step} of 2`}>
+        <div className="auth-steps" aria-label={stepLabel}>
           <div className="auth-steps-meta">
-            <span>Step {step} of 2</span>
-            <span>{step === 1 ? 'Account credentials' : 'Profile details'}</span>
+            <span>{stepLabel}</span>
+            <span>{step === 1 ? t.auth.stepCredentials : t.auth.stepProfile}</span>
           </div>
           <div className="auth-step-bars" aria-hidden="true">
             <span className="auth-step-bar auth-step-bar--active" />
@@ -166,10 +177,10 @@ export function RegisterPage() {
               id="register-email"
               name="email"
               type="email"
-              label="Email address"
+              label={t.auth.emailLabel}
               value={email}
               onChange={handleEmailChange}
-              placeholder="you@company.com"
+              placeholder={t.auth.emailPlaceholder}
               icon={MAIL_ICON}
               error={fieldErrors.email}
               autoComplete="email"
@@ -179,10 +190,10 @@ export function RegisterPage() {
             <PasswordInput
               id="register-password"
               name="password"
-              label="Password"
+              label={t.auth.passwordLabel}
               value={password}
               onChange={handlePasswordChange}
-              placeholder="Enter your password"
+              placeholder={t.auth.registerPasswordPlaceholder}
               error={fieldErrors.password}
               autoComplete="new-password"
               disabled={isLoading}
@@ -193,8 +204,8 @@ export function RegisterPage() {
               className="auth-submit-btn"
               disabled={isLoading || !isStepOneFilled}
             >
-              <span>Continue</span>
-              <ArrowRight size={17} aria-hidden="true" />
+              <span>{t.auth.continueBtn}</span>
+              <NextIcon size={17} aria-hidden="true" />
             </button>
           </>
         ) : (
@@ -203,10 +214,10 @@ export function RegisterPage() {
               id="register-name"
               name="name"
               type="text"
-              label="Full name"
+              label={t.auth.fullNameLabel}
               value={name}
               onChange={handleNameChange}
-              placeholder="Alex Morgan"
+              placeholder={t.auth.fullNamePlaceholder}
               icon={USER_ICON}
               error={fieldErrors.name}
               autoComplete="name"
@@ -217,10 +228,10 @@ export function RegisterPage() {
               id="register-username"
               name="username"
               type="text"
-              label="Username"
+              label={t.auth.usernameLabel}
               value={username}
               onChange={handleUsernameChange}
-              placeholder="alexmorgan"
+              placeholder={t.auth.usernamePlaceholder}
               icon={USERNAME_ICON}
               error={fieldErrors.username}
               autoComplete="username"
@@ -234,8 +245,8 @@ export function RegisterPage() {
                 onClick={handleBackStep}
                 disabled={isLoading}
               >
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>Back</span>
+                <BackIcon size={16} aria-hidden="true" />
+                <span>{t.auth.backBtn}</span>
               </button>
 
               <button
@@ -246,10 +257,10 @@ export function RegisterPage() {
                 {isLoading ? (
                   <>
                     <Loader2 size={18} className="auth-spinner" aria-hidden="true" />
-                    <span>Creating account...</span>
+                    <span>{t.auth.creatingAccount}</span>
                   </>
                 ) : (
-                  <span>Create account</span>
+                  <span>{t.auth.createAccountBtn}</span>
                 )}
               </button>
             </div>

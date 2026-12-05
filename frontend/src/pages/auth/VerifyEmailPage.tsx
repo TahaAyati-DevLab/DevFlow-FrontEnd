@@ -10,9 +10,10 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, Loader2, Mail } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Loader2, Mail } from 'lucide-react';
 import { AuthLayout } from '../../components/auth/AuthLayout';
 import { AuthInput } from '../../components/auth/AuthInput';
+import { usePreferences } from '../../context/preferencesContext';
 import { parseBackendError, verifyEmail } from '../../services/authService';
 
 const CODE_LENGTH = 6;
@@ -32,6 +33,7 @@ interface VerifyFieldErrors {
 export function VerifyEmailPage() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { t, isRtl } = usePreferences();
   const locationState = location.state as VerifyLocationState | null;
 
   const routeEmail = useMemo(() => {
@@ -72,17 +74,12 @@ export function VerifyEmailPage() {
       setFieldErrors({});
 
       try {
-        const data = await verifyEmail({
+        await verifyEmail({
           email: activeEmail,
           code: codeToSubmit,
         });
 
-        navigate('/dashboard', {
-          replace: true,
-          state: data.message?.trim()
-            ? { statusMessage: data.message.trim() }
-            : undefined,
-        });
+        navigate('/dashboard', { replace: true });
       } catch (error) {
         const parsed = parseBackendError(error);
         if (parsed.statusCode === 409) {
@@ -240,19 +237,21 @@ export function VerifyEmailPage() {
     void submitCode(digits.join(''));
   };
 
+  const BackIcon = isRtl ? ArrowRight : ArrowLeft;
+
   const footer = useMemo(
     () => (
       <Link to="/register" className="auth-back-link">
-        <ArrowLeft size={15} aria-hidden="true" />
-        <span>Back to registration</span>
+        <BackIcon size={15} aria-hidden="true" />
+        <span>{t.auth.backToRegistration}</span>
       </Link>
     ),
-    []
+    [BackIcon, t.auth.backToRegistration]
   );
 
   return (
     <AuthLayout
-      title="Verify Your Email"
+      title={t.auth.verifyTitle}
       subtitle={locationState?.message?.trim() || undefined}
       footer={footer}
     >
@@ -275,10 +274,10 @@ export function VerifyEmailPage() {
             id="verify-email"
             name="email"
             type="email"
-            label="Email address"
+            label={t.auth.emailLabel}
             value={manualEmail}
             onChange={handleManualEmailChange}
-            placeholder="you@company.com"
+            placeholder={t.auth.emailPlaceholder}
             icon={MAIL_ICON}
             error={fieldErrors.email}
             autoComplete="email"
@@ -288,7 +287,7 @@ export function VerifyEmailPage() {
 
         <div className="auth-otp-field">
           <span id="otp-label" className="auth-label">
-            Verification code
+            {t.auth.verificationCodeLabel}
           </span>
           <div
             className="auth-otp-group"
@@ -334,10 +333,10 @@ export function VerifyEmailPage() {
           {isLoading ? (
             <>
               <Loader2 size={18} className="auth-spinner" aria-hidden="true" />
-              <span>Verifying...</span>
+              <span>{t.auth.verifying}</span>
             </>
           ) : (
-            <span>Verify Email</span>
+            <span>{t.auth.verifyEmailBtn}</span>
           )}
         </button>
       </form>

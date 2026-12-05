@@ -1,5 +1,6 @@
 import { memo, useState, type ChangeEvent } from 'react';
 import { AlertCircle, Eye, EyeOff, Lock } from 'lucide-react';
+import { usePreferences } from '../../context/preferencesContext';
 
 interface PasswordInputProps {
   id: string;
@@ -28,6 +29,7 @@ export const PasswordInput = memo(function PasswordInput({
   autoComplete,
   disabled = false,
 }: PasswordInputProps) {
+  const { t } = usePreferences();
   const [isVisible, setIsVisible] = useState(false);
   const errorId = `${id}-error`;
 
@@ -59,7 +61,7 @@ export const PasswordInput = memo(function PasswordInput({
           className="auth-password-toggle"
           onClick={() => setIsVisible((prev) => !prev)}
           disabled={disabled}
-          aria-label={isVisible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-label={isVisible ? t.auth.hidePassword : t.auth.showPassword}
           aria-pressed={isVisible}
         >
           {isVisible ? <EyeOff size={17} /> : <Eye size={17} />}

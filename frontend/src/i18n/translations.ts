@@ -1,0 +1,578 @@
+import type { LanguageCode } from '../utils/preferencesStorage';
+
+export interface TranslationDictionary {
+  nav: {
+    dashboard: string;
+    projects: string;
+    categories: string;
+    tasks: string;
+    team: string;
+    settings: string;
+    workspaceGroup: string;
+    signOut: string;
+    collapseSidebar: string;
+    expandSidebar: string;
+    openMenu: string;
+    closeMenu: string;
+    devflowHome: string;
+  };
+  navbar: {
+    searchPlaceholder: string;
+    searchAriaLabel: string;
+    clearSearch: string;
+    createTooltip: string;
+    createOptionsLabel: string;
+    newProject: string;
+    newCategory: string;
+    newTask: string;
+    notifications: string;
+  };
+  welcome: {
+    greetingFallback: string;
+    greetingMorning: string;
+    greetingAfternoon: string;
+    greetingEvening: string;
+    summarySubtitle: string;
+    locationLabel: string;
+    locationLoading: string;
+    locationUnavailable: string;
+    locationError: string;
+    todaysTasks: string;
+    tasksPendingSuffix: string;
+    allCaughtUp: string;
+    upcomingDeadline: string;
+    noDeadlines: string;
+    projectProgress: string;
+    tasksCount: string;
+    latestActivity: string;
+    noRecentActivity: string;
+    filterAriaLabel: string;
+    filterAll: string;
+    filterOnTrack: string;
+    filterInReview: string;
+    filterAtRisk: string;
+  };
+  stats: {
+    sectionLabel: string;
+    activeProjects: string;
+    completedTasks: string;
+    inProgress: string;
+    teamVelocity: string;
+  };
+  categories: {
+    heading: string;
+    allHeading: string;
+    viewAll: string;
+    badge: string;
+    untitled: string;
+    associationReady: string;
+    emptyTitle: string;
+    emptyHint: string;
+    emptySearchTitle: string;
+    emptySearchHint: string;
+    countSingular: string;
+    countPlural: string;
+  };
+  categoryModal: {
+    title: string;
+    closeLabel: string;
+    fieldLabel: string;
+    placeholder: string;
+    cancel: string;
+    submit: string;
+    submitting: string;
+    errorFallback: string;
+  };
+  projects: {
+    activeHeading: string;
+    allHeading: string;
+    viewAll: string;
+    emptyDefault: string;
+    emptyFiltered: string;
+    statusOnTrack: string;
+    statusInReview: string;
+    statusAtRisk: string;
+    tasksLabel: string;
+    assignedMembers: string;
+  };
+  throughput: {
+    heading: string;
+    completed: string;
+    planned: string;
+    empty: string;
+    chartLabel: string;
+  };
+  tasksCard: {
+    heading: string;
+    empty: string;
+    emptySearch: string;
+    prioritySuffix: string;
+  };
+  activity: {
+    heading: string;
+    subtitle: string;
+    empty: string;
+  };
+  team: {
+    heading: string;
+    empty: string;
+    emptySearch: string;
+    activeTasksSuffix: string;
+    online: string;
+    focus: string;
+    offline: string;
+  };
+  settings: {
+    appearanceHeading: string;
+    appearanceSubtitle: string;
+    themeLabel: string;
+    darkMode: string;
+    lightMode: string;
+    languageLabel: string;
+    english: string;
+    persian: string;
+    profileHeading: string;
+    profileSubtitle: string;
+    userId: string;
+    fullName: string;
+    username: string;
+    emailAddress: string;
+    noProfile: string;
+  };
+  states: {
+    loadingTitle: string;
+    loadingMessage: string;
+    errorTitle: string;
+    errorDefault: string;
+    errorServer: string;
+    retry: string;
+    backToSignIn: string;
+    dismissNotification: string;
+    welcomeBackFallback: string;
+    projectCreateUnavailable: string;
+    taskCreateUnavailable: string;
+    categoryCreatedPrefix: string;
+    categoryCreatedSuffix: string;
+  };
+  auth: {
+    loginTitle: string;
+    loginSubtitle: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    signIn: string;
+    signingIn: string;
+    noAccount: string;
+    createAccountLink: string;
+    serverConnectError: string;
+    unexpectedServerError: string;
+    registerTitle: string;
+    registerSubtitle: string;
+    stepOf: string;
+    stepCredentials: string;
+    stepProfile: string;
+    registerPasswordPlaceholder: string;
+    continueBtn: string;
+    fullNameLabel: string;
+    fullNamePlaceholder: string;
+    usernameLabel: string;
+    usernamePlaceholder: string;
+    backBtn: string;
+    creatingAccount: string;
+    createAccountBtn: string;
+    alreadyHaveAccount: string;
+    signInLink: string;
+    verifyTitle: string;
+    verificationCodeLabel: string;
+    verifying: string;
+    verifyEmailBtn: string;
+    backToRegistration: string;
+    showPassword: string;
+    hidePassword: string;
+  };
+}
+
+export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
+  en: {
+    nav: {
+      dashboard: 'Dashboard',
+      projects: 'Projects',
+      categories: 'Categories',
+      tasks: 'Tasks',
+      team: 'Team',
+      settings: 'Settings',
+      workspaceGroup: 'Workspace',
+      signOut: 'Sign out',
+      collapseSidebar: 'Collapse sidebar',
+      expandSidebar: 'Expand sidebar',
+      openMenu: 'Toggle navigation menu',
+      closeMenu: 'Close navigation menu',
+      devflowHome: 'DevFlow home',
+    },
+    navbar: {
+      searchPlaceholder: 'Search...',
+      searchAriaLabel: 'Search projects, tasks, and categories',
+      clearSearch: 'Clear search',
+      createTooltip: 'Create',
+      createOptionsLabel: 'Create options',
+      newProject: 'New Project',
+      newCategory: 'New Category',
+      newTask: 'New Task',
+      notifications: 'Notifications',
+    },
+    welcome: {
+      greetingFallback: 'Welcome',
+      greetingMorning: 'Good morning',
+      greetingAfternoon: 'Good afternoon',
+      greetingEvening: 'Good evening',
+      summarySubtitle: 'Overview of your active projects, tasks, and upcoming deadlines.',
+      locationLabel: 'Location',
+      locationLoading: 'Detecting location...',
+      locationUnavailable: 'Location unavailable',
+      locationError: 'Unable to detect location',
+      todaysTasks: "Today's Tasks",
+      tasksPendingSuffix: 'pending',
+      allCaughtUp: 'All caught up',
+      upcomingDeadline: 'Upcoming Deadline',
+      noDeadlines: 'No pending deadlines',
+      projectProgress: 'Project Progress',
+      tasksCount: 'tasks',
+      latestActivity: 'Latest Activity',
+      noRecentActivity: 'No recent updates',
+      filterAriaLabel: 'Filter projects by status',
+      filterAll: 'All',
+      filterOnTrack: 'On Track',
+      filterInReview: 'In Review',
+      filterAtRisk: 'At Risk',
+    },
+    stats: {
+      sectionLabel: 'Workspace statistics',
+      activeProjects: 'Active Projects',
+      completedTasks: 'Completed Tasks',
+      inProgress: 'In Progress',
+      teamVelocity: 'Team Velocity',
+    },
+    categories: {
+      heading: 'Categories',
+      allHeading: 'All Categories',
+      viewAll: 'View all',
+      badge: 'Category',
+      untitled: 'Untitled Category',
+      associationReady: 'Ready for project association',
+      emptyTitle: 'No categories yet.',
+      emptyHint: 'Use the + button in the top bar to add a category.',
+      emptySearchTitle: 'No categories match the current search.',
+      emptySearchHint: 'Try a different keyword or clear the search input.',
+      countSingular: 'category',
+      countPlural: 'categories',
+    },
+    categoryModal: {
+      title: 'Create Category',
+      closeLabel: 'Close modal',
+      fieldLabel: 'Title',
+      placeholder: 'e.g. Platform Engineering',
+      cancel: 'Cancel',
+      submit: 'Create Category',
+      submitting: 'Creating...',
+      errorFallback: 'Unable to create category. Please try again.',
+    },
+    projects: {
+      activeHeading: 'Active Projects',
+      allHeading: 'All Projects',
+      viewAll: 'View all',
+      emptyDefault: 'No projects available.',
+      emptyFiltered: 'No projects match the current filter.',
+      statusOnTrack: 'On Track',
+      statusInReview: 'In Review',
+      statusAtRisk: 'At Risk',
+      tasksLabel: 'tasks',
+      assignedMembers: 'Assigned members',
+    },
+    throughput: {
+      heading: 'Task Statistics',
+      completed: 'Completed',
+      planned: 'Planned',
+      empty: 'No task statistics available.',
+      chartLabel: 'Weekly task completion chart',
+    },
+    tasksCard: {
+      heading: 'My Tasks',
+      empty: 'No tasks available.',
+      emptySearch: 'No tasks match the current search.',
+      prioritySuffix: 'priority',
+    },
+    activity: {
+      heading: 'Recent Activity',
+      subtitle: 'Latest updates across your team',
+      empty: 'No recent activity.',
+    },
+    team: {
+      heading: 'Team Members',
+      empty: 'No team members available.',
+      emptySearch: 'No team members match the current search.',
+      activeTasksSuffix: 'active tasks',
+      online: 'online',
+      focus: 'focus',
+      offline: 'offline',
+    },
+    settings: {
+      appearanceHeading: 'Preferences',
+      appearanceSubtitle: 'Customize your workspace theme and display language',
+      themeLabel: 'Theme',
+      darkMode: 'Dark Mode',
+      lightMode: 'Light Mode',
+      languageLabel: 'Language',
+      english: 'English',
+      persian: 'فارسی (Persian)',
+      profileHeading: 'Workspace Profile',
+      profileSubtitle: 'Authenticated account details returned by the backend',
+      userId: 'User ID',
+      fullName: 'Full Name',
+      username: 'Username',
+      emailAddress: 'Email Address',
+      noProfile: 'No user profile details available.',
+    },
+    states: {
+      loadingTitle: 'Loading dashboard',
+      loadingMessage: 'Retrieving your workspace data from the server...',
+      errorTitle: 'Unable to load dashboard',
+      errorDefault: 'Unable to load dashboard data. Please try again.',
+      errorServer: 'An unexpected server error occurred. Please try again.',
+      retry: 'Retry',
+      backToSignIn: 'Back to Sign In',
+      dismissNotification: 'Dismiss notification',
+      welcomeBackFallback: 'Welcome back',
+      projectCreateUnavailable: 'Project creation will be available in an upcoming update.',
+      taskCreateUnavailable: 'Task creation will be available in an upcoming update.',
+      categoryCreatedPrefix: 'Category "',
+      categoryCreatedSuffix: '" created.',
+    },
+    auth: {
+      loginTitle: 'Welcome back',
+      loginSubtitle: 'Sign in to your DevFlow workspace',
+      emailLabel: 'Email address',
+      emailPlaceholder: 'you@company.com',
+      passwordLabel: 'Password',
+      signIn: 'Sign in',
+      signingIn: 'Signing in...',
+      noAccount: "Don't have an account?",
+      createAccountLink: 'Create account',
+      serverConnectError: 'Unable to connect to the server. Please try again.',
+      unexpectedServerError: 'An unexpected server error occurred. Please try again.',
+      registerTitle: 'Create your account',
+      registerSubtitle: 'Start managing projects and workflows with DevFlow',
+      stepOf: 'Step {step} of 2',
+      stepCredentials: 'Account credentials',
+      stepProfile: 'Profile details',
+      registerPasswordPlaceholder: 'Enter your password',
+      continueBtn: 'Continue',
+      fullNameLabel: 'Full name',
+      fullNamePlaceholder: 'Alex Morgan',
+      usernameLabel: 'Username',
+      usernamePlaceholder: 'alexmorgan',
+      backBtn: 'Back',
+      creatingAccount: 'Creating account...',
+      createAccountBtn: 'Create account',
+      alreadyHaveAccount: 'Already have an account?',
+      signInLink: 'Sign in',
+      verifyTitle: 'Verify Your Email',
+      verificationCodeLabel: 'Verification code',
+      verifying: 'Verifying...',
+      verifyEmailBtn: 'Verify Email',
+      backToRegistration: 'Back to registration',
+      showPassword: 'Show password',
+      hidePassword: 'Hide password',
+    },
+  },
+  fa: {
+    nav: {
+      dashboard: 'داشبورد',
+      projects: 'پروژه‌ها',
+      categories: 'دسته‌بندی‌ها',
+      tasks: 'کارها',
+      team: 'تیم',
+      settings: 'تنظیمات',
+      workspaceGroup: 'فضای کاری',
+      signOut: 'خروج از حساب',
+      collapseSidebar: 'بستن نوار کناری',
+      expandSidebar: 'باز کردن نوار کناری',
+      openMenu: 'باز کردن منوی ناوبری',
+      closeMenu: 'بستن منوی ناوبری',
+      devflowHome: 'صفحه اصلی DevFlow',
+    },
+    navbar: {
+      searchPlaceholder: 'جستجو...',
+      searchAriaLabel: 'جستجو در پروژه‌ها، کارها و دسته‌بندی‌ها',
+      clearSearch: 'پاک کردن جستجو',
+      createTooltip: 'ایجاد',
+      createOptionsLabel: 'گزینه‌های ایجاد',
+      newProject: 'پروژه جدید',
+      newCategory: 'دسته‌بندی جدید',
+      newTask: 'کار جدید',
+      notifications: 'اعلان‌ها',
+    },
+    welcome: {
+      greetingFallback: 'خوش آمدید',
+      greetingMorning: 'صبح بخیر',
+      greetingAfternoon: 'ظهر بخیر',
+      greetingEvening: 'عصر بخیر',
+      summarySubtitle: 'خلاصه پروژه‌های فعال، کارهای در جریان و مهلت‌های پیش‌رو.',
+      locationLabel: 'موقعیت مکانی',
+      locationLoading: 'در حال دریافت موقعیت...',
+      locationUnavailable: 'موقعیت در دسترس نیست',
+      locationError: 'دریافت موقعیت امکان‌پذیر نشد',
+      todaysTasks: 'کارهای امروز',
+      tasksPendingSuffix: 'در انتظار',
+      allCaughtUp: 'همه انجام شده',
+      upcomingDeadline: 'نزدیک‌ترین مهلت',
+      noDeadlines: 'مهلت فعالی ثبت نشده',
+      projectProgress: 'پیشرفت پروژه‌ها',
+      tasksCount: 'کار',
+      latestActivity: 'آخرین فعالیت',
+      noRecentActivity: 'فعالیت جدیدی وجود ندارد',
+      filterAriaLabel: 'فیلتر پروژه‌ها بر اساس وضعیت',
+      filterAll: 'همه',
+      filterOnTrack: 'طبق برنامه',
+      filterInReview: 'در حال بررسی',
+      filterAtRisk: 'در معرض خطر',
+    },
+    stats: {
+      sectionLabel: 'آمار فضای کاری',
+      activeProjects: 'پروژه‌های فعال',
+      completedTasks: 'کارهای تکمیل‌شده',
+      inProgress: 'در حال انجام',
+      teamVelocity: 'سرعت تیم',
+    },
+    categories: {
+      heading: 'دسته‌بندی‌ها',
+      allHeading: 'همه دسته‌بندی‌ها',
+      viewAll: 'مشاهده همه',
+      badge: 'دسته‌بندی',
+      untitled: 'دسته‌بندی بدون عنوان',
+      associationReady: 'آماده اتصال به پروژه‌ها',
+      emptyTitle: 'هنوز دسته‌بندی ایجاد نشده است.',
+      emptyHint: 'برای افزودن دسته‌بندی از دکمه + در نوار بالا استفاده کنید.',
+      emptySearchTitle: 'دسته‌بندی مطابق جستجو پیدا نشد.',
+      emptySearchHint: 'عبارت دیگری امتحان کنید یا جستجو را پاک کنید.',
+      countSingular: 'دسته‌بندی',
+      countPlural: 'دسته‌بندی',
+    },
+    categoryModal: {
+      title: 'ایجاد دسته‌بندی',
+      closeLabel: 'بستن پنجره',
+      fieldLabel: 'عنوان',
+      placeholder: 'مثلاً مهندسی پلتفرم',
+      cancel: 'انصراف',
+      submit: 'ایجاد دسته‌بندی',
+      submitting: 'در حال ایجاد...',
+      errorFallback: 'ایجاد دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
+    },
+    projects: {
+      activeHeading: 'پروژه‌های فعال',
+      allHeading: 'همه پروژه‌ها',
+      viewAll: 'مشاهده همه',
+      emptyDefault: 'پروژه‌ای موجود نیست.',
+      emptyFiltered: 'پروژه‌ای مطابق فیلتر فعلی یافت نشد.',
+      statusOnTrack: 'طبق برنامه',
+      statusInReview: 'در حال بررسی',
+      statusAtRisk: 'در معرض خطر',
+      tasksLabel: 'کار',
+      assignedMembers: 'اعضای تخصیص‌یافته',
+    },
+    throughput: {
+      heading: 'آمار کارها',
+      completed: 'تکمیل‌شده',
+      planned: 'برنامه‌ریزی‌شده',
+      empty: 'آمار کارها در دسترس نیست.',
+      chartLabel: 'نمودار هفتگی تکمیل کارها',
+    },
+    tasksCard: {
+      heading: 'کارهای من',
+      empty: 'کاری ثبت نشده است.',
+      emptySearch: 'کاری مطابق جستجوی فعلی یافت نشد.',
+      prioritySuffix: 'اولویت',
+    },
+    activity: {
+      heading: 'فعالیت‌های اخیر',
+      subtitle: 'آخرین به‌روزرسانی‌های تیم شما',
+      empty: 'فعالیت اخیری وجود ندارد.',
+    },
+    team: {
+      heading: 'اعضای تیم',
+      empty: 'عضو تیمی ثبت نشده است.',
+      emptySearch: 'عضوی مطابق جستجوی فعلی یافت نشد.',
+      activeTasksSuffix: 'کار فعال',
+      online: 'آنلاین',
+      focus: 'در حال تمرکز',
+      offline: 'آفلاین',
+    },
+    settings: {
+      appearanceHeading: 'تنظیمات ظاهری و زبان',
+      appearanceSubtitle: 'پوسته و زبان نمایش فضای کاری خود را انتخاب کنید',
+      themeLabel: 'پوسته',
+      darkMode: 'حالت تیره',
+      lightMode: 'حالت روشن',
+      languageLabel: 'زبان',
+      english: 'English',
+      persian: 'فارسی',
+      profileHeading: 'پروفایل حساب کاربری',
+      profileSubtitle: 'جزئیات حساب احراز هویت‌شده دریافت‌شده از سرور',
+      userId: 'شناسه کاربری',
+      fullName: 'نام کامل',
+      username: 'نام کاربری',
+      emailAddress: 'نشانی ایمیل',
+      noProfile: 'اطلاعات کاربری در دسترس نیست.',
+    },
+    states: {
+      loadingTitle: 'در حال بارگذاری داشبورد',
+      loadingMessage: 'در حال دریافت اطلاعات فضای کاری از سرور...',
+      errorTitle: 'خطا در بارگذاری داشبورد',
+      errorDefault: 'بارگذاری اطلاعات داشبورد امکان‌پذیر نشد. لطفاً دوباره تلاش کنید.',
+      errorServer: 'خطای غیرمنتظره‌ای در سرور رخ داد. لطفاً دوباره تلاش کنید.',
+      retry: 'تلاش مجدد',
+      backToSignIn: 'بازگشت به ورود',
+      dismissNotification: 'بستن اعلان',
+      welcomeBackFallback: 'خوش آمدید',
+      projectCreateUnavailable: 'ایجاد پروژه در به‌روزرسانی بعدی فعال خواهد شد.',
+      taskCreateUnavailable: 'ایجاد کار در به‌روزرسانی بعدی فعال خواهد شد.',
+      categoryCreatedPrefix: 'دسته‌بندی «',
+      categoryCreatedSuffix: '» ایجاد شد.',
+    },
+    auth: {
+      loginTitle: 'خوش آمدید',
+      loginSubtitle: 'وارد فضای کاری DevFlow خود شوید',
+      emailLabel: 'نشانی ایمیل',
+      emailPlaceholder: 'you@company.com',
+      passwordLabel: 'رمز عبور',
+      signIn: 'ورود',
+      signingIn: 'در حال ورود...',
+      noAccount: 'حساب کاربری ندارید؟',
+      createAccountLink: 'ساخت حساب کاربری',
+      serverConnectError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً دوباره تلاش کنید.',
+      unexpectedServerError: 'خطای غیرمنتظره‌ای در سرور رخ داد. لطفاً دوباره تلاش کنید.',
+      registerTitle: 'ساخت حساب کاربری',
+      registerSubtitle: 'مدیریت پروژه‌ها و جریان کار را با DevFlow آغاز کنید',
+      stepOf: 'مرحله {step} از ۲',
+      stepCredentials: 'اطلاعات ورود',
+      stepProfile: 'جزئیات پروفایل',
+      registerPasswordPlaceholder: 'رمز عبور خود را وارد کنید',
+      continueBtn: 'ادامه',
+      fullNameLabel: 'نام کامل',
+      fullNamePlaceholder: 'الکس مورگان',
+      usernameLabel: 'نام کاربری',
+      usernamePlaceholder: 'alexmorgan',
+      backBtn: 'بازگشت',
+      creatingAccount: 'در حال ساخت حساب...',
+      createAccountBtn: 'ساخت حساب کاربری',
+      alreadyHaveAccount: 'قبلاً حساب کاربری ساخته‌اید؟',
+      signInLink: 'ورود',
+      verifyTitle: 'تایید ایمیل',
+      verificationCodeLabel: 'کد تایید',
+      verifying: 'در حال تایید...',
+      verifyEmailBtn: 'تایید ایمیل',
+      backToRegistration: 'بازگشت به ثبت‌نام',
+      showPassword: 'نمایش رمز عبور',
+      hidePassword: 'مخفی کردن رمز عبور',
+    },
+  },
+};
