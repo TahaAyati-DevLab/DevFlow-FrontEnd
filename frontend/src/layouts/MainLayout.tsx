@@ -1,4 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { AmbientOrbs } from '../components/common/AmbientOrbs';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
 import type { DashboardSection, UserProfile } from '../types/dashboard';
@@ -11,20 +12,28 @@ interface MainLayoutProps {
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
   onCreateProject?: () => void;
+  onNewProject?: () => void;
+  onNewCategory?: () => void;
+  onNewTask?: () => void;
   user?: UserProfile | null;
   children?: ReactNode;
 }
 
+const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
+
 /**
- * Application shell combining the collapsible Sidebar and responsive Navbar.
+ * Application shell with a fixed Sidebar, sticky Navbar, and independently scrolling content area.
  */
-export function MainLayout({
-  title = 'Dashboard',
+export const MainLayout = memo(function MainLayout({
+  title,
   activeSection = 'overview',
   onSelectSection,
   searchQuery = '',
   onSearchChange,
   onCreateProject,
+  onNewProject,
+  onNewCategory,
+  onNewTask,
   user,
   children,
 }: MainLayoutProps) {
@@ -50,14 +59,52 @@ export function MainLayout({
     [onSelectSection]
   );
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (event.matches) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleViewportChange);
+      return () => {
+        mediaQuery.removeEventListener('change', handleViewportChange);
+      };
+    }
+
+    return undefined;
+  }, []);
+
   return (
     <div className="df-shell">
+      <AmbientOrbs />
       <Sidebar
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
         activeSection={activeSection}
         onSelectSection={handleSectionSelect}
-        onToggleCollapse={handleToggleCollapse}
         onCloseMobile={handleCloseMobile}
         user={user}
       />
@@ -67,14 +114,20 @@ export function MainLayout({
           title={title}
           onMenuToggle={handleToggleMobile}
           hasSidebar
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={handleToggleCollapse}
           searchQuery={searchQuery}
           onSearchChange={onSearchChange}
           onCreateProject={onCreateProject}
-          user={user}
+          onNewProject={onNewProject}
+          onNewCategory={onNewCategory}
+          onNewTask={onNewTask}
         />
 
-        <main className="df-shell-content">{children}</main>
+        <main className="df-shell-content">
+          <div className="df-shell-inner">{children}</div>
+        </main>
       </div>
     </div>
   );
-}
+});

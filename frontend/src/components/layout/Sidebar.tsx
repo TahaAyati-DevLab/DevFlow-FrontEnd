@@ -1,73 +1,95 @@
-import { memo } from 'react';
+import { memo, useCallback, useMemo, type MouseEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  FolderKanban,
   CheckSquare,
-  Users,
-  Settings,
-  PanelLeftClose,
-  PanelLeftOpen,
-  X,
+  FolderKanban,
+  Layers,
+  LayoutDashboard,
   LogOut,
+  Settings,
+  Users,
+  X,
 } from 'lucide-react';
-import { DevFlowLogo } from '../common/DevFlowLogo';
+import { usePreferences } from '../../context/preferencesContext';
 import type { DashboardSection, UserProfile } from '../../types/dashboard';
+import { clearTransientLoginMessage } from '../../utils/transientAuthNotice';
 import { getInitials } from '../../utils/userDisplay';
+import { DevFlowLogo } from '../common/DevFlowLogo';
 
 interface SidebarProps {
   collapsed: boolean;
   mobileOpen: boolean;
   activeSection: DashboardSection;
   onSelectSection: (section: DashboardSection) => void;
-  onToggleCollapse: () => void;
   onCloseMobile: () => void;
   user?: UserProfile | null;
 }
 
 const NAV_ITEMS: Array<{
   id: DashboardSection;
-  label: string;
+  labelKey: 'dashboard' | 'projects' | 'categories' | 'tasks' | 'team' | 'settings';
   icon: typeof LayoutDashboard;
 }> = [
-  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'tasks', label: 'Tasks', icon: CheckSquare },
-  { id: 'team', label: 'Team', icon: Users },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'overview', labelKey: 'dashboard', icon: LayoutDashboard },
+  { id: 'projects', labelKey: 'projects', icon: FolderKanban },
+  { id: 'categories', labelKey: 'categories', icon: Layers },
+  { id: 'tasks', labelKey: 'tasks', icon: CheckSquare },
+  { id: 'team', labelKey: 'team', icon: Users },
+  { id: 'settings', labelKey: 'settings', icon: Settings },
 ];
 
 /**
- * Collapsible application sidebar with DevFlow branding and section navigation.
+ * Fixed collapsible application sidebar with DevFlow branding and localized navigation.
  */
 export const Sidebar = memo(function Sidebar({
   collapsed,
   mobileOpen,
   activeSection,
   onSelectSection,
-  onToggleCollapse,
   onCloseMobile,
   user,
 }: SidebarProps) {
-  const displayName = user
-    ? user.name?.trim() || user.username?.trim() || user.email?.trim() || ''
-    : '';
-  const initials = displayName ? getInitials(displayName) : '';
-  const secondaryLabel = user?.username?.trim()
-    ? `@${user.username.trim()}`
-    : user?.name?.trim() && user?.email?.trim()
-      ? user.email.trim()
-      : undefined;
+  const { t } = usePreferences();
+
+  const { displayName, initials, secondaryLabel } = useMemo(() => {
+    const resolvedName = user
+      ? user.name?.trim() || user.username?.trim() || user.email?.trim() || ''
+      : '';
+    const resolvedInitials = resolvedName ? getInitials(resolvedName) : '';
+    const resolvedSecondary = user?.username?.trim()
+      ? `@${user.username.trim()}`
+      : user?.name?.trim() && user?.email?.trim()
+        ? user.email.trim()
+        : undefined;
+
+    return {
+      displayName: resolvedName,
+      initials: resolvedInitials,
+      secondaryLabel: resolvedSecondary,
+    };
+  }, [user]);
+
+  const handleNavClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      const section = event.currentTarget.dataset.section as DashboardSection | undefined;
+      if (!section) return;
+      onSelectSection(section);
+      onCloseMobile();
+    },
+    [onCloseMobile, onSelectSection]
+  );
+
+  const handleSignOutClick = useCallback(() => {
+    clearTransientLoginMessage();
+  }, []);
 
   return (
     <>
-      {mobileOpen && (
-        <div
-          className="df-sidebar-backdrop"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
-      )}
+      <div
+        className={`df-sidebar-backdrop${mobileOpen ? ' df-sidebar-backdrop--open' : ''}`}
+        onClick={onCloseMobile}
+        aria-hidden="true"
+      />
 
       <aside
         className={[
@@ -80,54 +102,36 @@ export const Sidebar = memo(function Sidebar({
         aria-label="Sidebar navigation"
       >
         <div className="df-sidebar-header">
-          <DevFlowLogo
-            to="/dashboard"
-            size="md"
-            variant={collapsed ? 'icon' : 'full'}
-            showSlash={!collapsed}
-          />
-
-          <button
-            type="button"
-            className="df-sidebar-collapse-btn"
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? (
-              <PanelLeftOpen size={18} aria-hidden="true" />
-            ) : (
-              <PanelLeftClose size={18} aria-hidden="true" />
-            )}
-          </button>
+          <DevFlowLogo to="/dashboard" size="md" variant="full" showSlash />
 
           <button
             type="button"
             className="df-sidebar-close-btn"
             onClick={onCloseMobile}
-            aria-label="Close navigation menu"
+            aria-label={t.nav.closeMenu}
+            title={t.nav.closeMenu}
           >
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
         <nav className="df-sidebar-nav">
-          {!collapsed && <span className="df-sidebar-group-label">Workspace</span>}
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          <span className="df-sidebar-group-label">{t.nav.workspaceGroup}</span>
+          {NAV_ITEMS.map(({ id, labelKey, icon: Icon }) => {
+            const label = t.nav[labelKey];
             const isActive = activeSection === id;
             return (
               <button
                 key={id}
                 type="button"
+                data-section={id}
                 className={`df-sidebar-link${isActive ? ' df-sidebar-link--active' : ''}`}
-                onClick={() => {
-                  onSelectSection(id);
-                  onCloseMobile();
-                }}
+                onClick={handleNavClick}
                 aria-current={isActive ? 'page' : undefined}
                 title={collapsed ? label : undefined}
               >
                 <Icon size={18} className="df-sidebar-link-icon" aria-hidden="true" />
-                {!collapsed && <span className="df-sidebar-link-label">{label}</span>}
+                <span className="df-sidebar-link-label">{label}</span>
               </button>
             );
           })}
@@ -148,25 +152,28 @@ export const Sidebar = memo(function Sidebar({
               <span className="df-sidebar-user-avatar" aria-hidden="true">
                 {initials}
               </span>
-              {!collapsed && (
-                <div className="df-sidebar-user-info">
-                  <span className="df-sidebar-user-name">{displayName}</span>
-                  {secondaryLabel && (
-                    <span className="df-sidebar-user-role">{secondaryLabel}</span>
-                  )}
-                </div>
-              )}
+              <div className="df-sidebar-user-info">
+                <span className="df-sidebar-user-name">
+                  <bdi>{displayName}</bdi>
+                </span>
+                {secondaryLabel && (
+                  <span className="df-sidebar-user-role">
+                    <bdi dir="ltr">{secondaryLabel}</bdi>
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
           <Link
             to="/login"
             className="df-sidebar-signout"
-            title="Sign out"
-            aria-label="Sign out"
+            title={t.nav.signOut}
+            aria-label={t.nav.signOut}
+            onClick={handleSignOutClick}
           >
-            <LogOut size={16} aria-hidden="true" />
-            {!collapsed && <span>Sign out</span>}
+            <LogOut size={16} className="df-sidebar-signout-icon" aria-hidden="true" />
+            <span className="df-sidebar-signout-label">{t.nav.signOut}</span>
           </Link>
         </div>
       </aside>
