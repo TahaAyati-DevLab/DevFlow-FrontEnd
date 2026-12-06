@@ -54,8 +54,19 @@ const EMPTY_TEAM_MEMBERS: TeamMemberItem[] = [];
 
 interface ActionNotice {
   id: number;
-  tone: 'info';
+  tone: 'info' | 'success' | 'error';
   message: string;
+}
+
+function getCategoryIdentifier(category: CategoryItem): string | undefined {
+  const candidate = category as CategoryItem & { _id?: unknown };
+  if (typeof category.id === 'string' && category.id.trim()) {
+    return category.id.trim();
+  }
+  if (typeof candidate._id === 'string' && candidate._id.trim()) {
+    return candidate._id.trim();
+  }
+  return undefined;
 }
 
 function getCategoryDisplayTitle(category: CategoryItem): string {
@@ -84,6 +95,7 @@ export function DashboardPage() {
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
+  const createCategoryAbortRef = useRef<AbortController | null>(null);
 
   const isDashboardReady = !isLoading && !errorMessage && Boolean(dashboardData);
 
@@ -163,16 +175,25 @@ export function DashboardPage() {
     };
   }, [reloadNonce, t.states.errorDefault, t.states.errorServer]);
 
-  const showTransientActionNotice = useCallback((message: string) => {
-    noticeCounterRef.current += 1;
-    clearTransientLoginMessage();
-    setWelcomeNotice(null);
-    setActionNotice({
-      id: noticeCounterRef.current,
-      tone: 'info',
-      message,
-    });
+  useEffect(() => {
+    return () => {
+      createCategoryAbortRef.current?.abort();
+    };
   }, []);
+
+  const showTransientActionNotice = useCallback(
+    (message: string, tone: ActionNotice['tone'] = 'info') => {
+      noticeCounterRef.current += 1;
+      clearTransientLoginMessage();
+      setWelcomeNotice(null);
+      setActionNotice({
+        id: noticeCounterRef.current,
+        tone,
+        message,
+      });
+    },
+    []
+  );
 
   const handleRetry = useCallback(() => {
     setIsLoading(true);
@@ -198,11 +219,34 @@ export function DashboardPage() {
 
   const handleCreateCategory = useCallback(
     async (title: string) => {
-      const created = await createCategory({ title });
-      setCreatedCategories((prev) => [...prev, created]);
-      showTransientActionNotice(
-        `${t.states.categoryCreatedPrefix}${created.title}${t.states.categoryCreatedSuffix}`
-      );
+      createCategoryAbortRef.current?.abort();
+      const controller = new AbortController();
+      createCategoryAbortRef.current = controller;
+
+      try {
+        const result = await createCategory({ title }, controller.signal);
+        if (controller.signal.aborted) return;
+
+        setCreatedCategories((prev) => {
+          const createdId = getCategoryIdentifier(result.category);
+          if (
+            createdId &&
+            prev.some((item) => getCategoryIdentifier(item) === createdId)
+          ) {
+            return prev;
+          }
+          return [...prev, result.category];
+        });
+
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.categoryCreatedPrefix}${result.category.title}${t.states.categoryCreatedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+      } finally {
+        if (createCategoryAbortRef.current === controller) {
+          createCategoryAbortRef.current = null;
+        }
+      }
     },
     [
       showTransientActionNotice,
@@ -224,8 +268,15 @@ export function DashboardPage() {
   const backendCategories = dashboardData?.categories ?? EMPTY_CATEGORIES;
   const categories = useMemo(() => {
     if (createdCategories.length === 0) return backendCategories;
-    const seenIds = new Set(backendCategories.map((cat) => cat.id));
-    const uniqueCreated = createdCategories.filter((cat) => !seenIds.has(cat.id));
+    const seenIds = new Set(
+      backendCategories
+        .map((cat) => getCategoryIdentifier(cat))
+        .filter((id): id is string => Boolean(id))
+    );
+    const uniqueCreated = createdCategories.filter((cat) => {
+      const id = getCategoryIdentifier(cat);
+      return !id || !seenIds.has(id);
+    });
     return [...backendCategories, ...uniqueCreated];
   }, [backendCategories, createdCategories]);
 
@@ -347,12 +398,18 @@ export function DashboardPage() {
       <div className="df-dashboard">
         {actionNotice && (
           <div
-            className="df-status-banner df-status-banner--info"
-            role="status"
-            aria-live="polite"
+            className={`df-status-banner df-status-banner--${actionNotice.tone}`}
+            role={actionNotice.tone === 'error' ? 'alert' : 'status'}
+            aria-live={actionNotice.tone === 'error' ? 'assertive' : 'polite'}
           >
             <div className="df-status-banner-body">
-              <Info size={17} aria-hidden="true" />
+              {actionNotice.tone === 'success' ? (
+                <CheckCircle2 size={17} aria-hidden="true" />
+              ) : actionNotice.tone === 'error' ? (
+                <AlertCircle size={17} aria-hidden="true" />
+              ) : (
+                <Info size={17} aria-hidden="true" />
+              )}
               <span>{actionNotice.message}</span>
             </div>
             <button

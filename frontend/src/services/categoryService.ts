@@ -1,15 +1,45 @@
+import axios from 'axios';
 import type { CategoryItem } from '../types/dashboard';
+import { apiClient, parseBackendError } from './apiClient';
 
 export interface CreateCategoryPayload {
   title: string;
 }
 
-const MOCK_REQUEST_DELAY_MS = 180;
+export interface CreateCategoryResult {
+  category: CategoryItem;
+  message?: string;
+}
 
-function createAbortError(): Error {
-  const error = new Error('Category request was canceled.');
-  error.name = 'AbortError';
-  return error;
+export interface CategoryErrorMessages {
+  serverError: string;
+  networkError: string;
+  fallbackError: string;
+}
+
+type UnknownRecord = Record<string, unknown>;
+
+class CategoryServerMessageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CategoryServerMessageError';
+  }
+}
+
+function isRecord(value: unknown): value is UnknownRecord {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function readString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function readId(value: unknown): string | undefined {
+  if (typeof value === 'string') return readString(value);
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
 }
 
 function generateFallbackCategoryId(): string {
@@ -20,35 +50,116 @@ function generateFallbackCategoryId(): string {
 }
 
 /**
- * Category API service boundary.
- * Uses local mock creation until dedicated backend category endpoints are introduced.
+ * Normalizes a backend category creation response into the created CategoryItem and API message.
+ */
+export function parseCreateCategoryResponse(
+  raw: unknown,
+  fallbackTitle?: string
+): CreateCategoryResult {
+  if (!isRecord(raw)) {
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readString(raw.message);
+    if (serverMessage) {
+      throw new CategoryServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to create category.');
+  }
+
+  const source = isRecord(raw.data)
+    ? raw.data
+    : isRecord(raw.category)
+      ? raw.category
+      : raw;
+
+  const message =
+    readString(raw.message) ??
+    (source !== raw ? readString(source.message) : undefined);
+
+  const id = readId(source.id ?? source._id);
+  const hasExplicitConfirmation = raw.success === true || Boolean(message);
+  const title =
+    readString(source.title ?? source.name) ??
+    (hasExplicitConfirmation ? readString(fallbackTitle) : undefined);
+
+  if (!title) {
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  return {
+    category: {
+      id: id ?? generateFallbackCategoryId(),
+      title,
+    },
+    ...(message ? { message } : {}),
+  };
+}
+
+/**
+ * Resolves a category creation error into a safe, user-facing message.
+ * Prevents leaking technical details on 5xx or network failures while preserving backend 4xx messages.
+ */
+export function resolveCategoryErrorMessage(
+  error: unknown,
+  messages: CategoryErrorMessages
+): string {
+  if (error instanceof CategoryServerMessageError) {
+    return error.message;
+  }
+
+  if (!axios.isAxiosError(error)) {
+    return messages.fallbackError;
+  }
+
+  const parsed = parseBackendError(error);
+
+  if (parsed.statusCode !== undefined && parsed.statusCode >= 500) {
+    return messages.serverError;
+  }
+
+  if (parsed.isNetworkError) {
+    return messages.networkError;
+  }
+
+  if (parsed.fieldErrors.title) {
+    return parsed.fieldErrors.title;
+  }
+
+  const firstFieldError = Object.values(parsed.fieldErrors)[0];
+  if (firstFieldError) {
+    return firstFieldError;
+  }
+
+  if (parsed.issueMessages.length > 0) {
+    return parsed.issueMessages.join(', ');
+  }
+
+  if (parsed.hasServerMessage && parsed.message) {
+    return parsed.message;
+  }
+
+  return messages.fallbackError;
+}
+
+/**
+ * Creates a category via POST /api/category/ with authenticated browser cookies included automatically.
  */
 export async function createCategory(
   payload: CreateCategoryPayload,
   signal?: AbortSignal
-): Promise<CategoryItem> {
-  if (signal?.aborted) {
-    throw createAbortError();
-  }
-
+): Promise<CreateCategoryResult> {
   const title = payload.title.trim();
 
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', handleAbort);
-      resolve();
-    }, MOCK_REQUEST_DELAY_MS);
-
-    function handleAbort() {
-      clearTimeout(timer);
-      reject(createAbortError());
+  const response = await apiClient.post<unknown>(
+    '/category/',
+    { title },
+    {
+      withCredentials: true,
+      ...(signal ? { signal } : {}),
     }
+  );
 
-    signal?.addEventListener('abort', handleAbort, { once: true });
-  });
-
-  return {
-    id: generateFallbackCategoryId(),
-    title,
-  };
+  return parseCreateCategoryResponse(response.data, title);
 }

@@ -7,9 +7,10 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
+import axios from 'axios';
 import { AlertCircle, Layers, Loader2, X } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
-import { parseBackendError } from '../../services/apiClient';
+import { resolveCategoryErrorMessage } from '../../services/categoryService';
 
 export interface CreateCategoryModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
   const onCloseRef = useRef(onClose);
   const isMountedRef = useRef(true);
   const isSubmittingRef = useRef(false);
+  const errorFocusTimerRef = useRef<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -50,6 +52,9 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (errorFocusTimerRef.current !== null) {
+        cancelAnimationFrame(errorFocusTimerRef.current);
+      }
     };
   }, []);
 
@@ -131,22 +136,43 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
     try {
       await onSubmit(title.trim());
       if (isMountedRef.current) {
+        setTitle('');
+        setErrorMessage(null);
         isSubmittingRef.current = false;
         setIsSubmitting(false);
         onCloseRef.current();
       }
     } catch (error: unknown) {
+      if (
+        axios.isCancel(error) ||
+        (error instanceof Error && error.name === 'AbortError')
+      ) {
+        if (isMountedRef.current) {
+          isSubmittingRef.current = false;
+          setIsSubmitting(false);
+        }
+        return;
+      }
+
       if (!isMountedRef.current) return;
       isSubmittingRef.current = false;
       setIsSubmitting(false);
 
-      const parsed = parseBackendError(error);
-      const resolvedError =
-        parsed.fieldErrors.title ||
-        (parsed.hasServerMessage && parsed.message ? parsed.message : '') ||
-        parsed.message ||
-        t.categoryModal.errorFallback;
+      const resolvedError = resolveCategoryErrorMessage(error, {
+        serverError: t.states.errorServer,
+        networkError: t.categoryModal.networkError,
+        fallbackError: t.categoryModal.errorFallback,
+      });
       setErrorMessage(resolvedError);
+
+      if (errorFocusTimerRef.current !== null) {
+        cancelAnimationFrame(errorFocusTimerRef.current);
+      }
+      errorFocusTimerRef.current = requestAnimationFrame(() => {
+        if (isMountedRef.current) {
+          inputRef.current?.focus();
+        }
+      });
     }
   };
 

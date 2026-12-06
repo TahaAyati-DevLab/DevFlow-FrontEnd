@@ -82,6 +82,7 @@ export interface TranslationDictionary {
     submit: string;
     submitting: string;
     errorFallback: string;
+    networkError: string;
   };
   projects: {
     activeHeading: string;
@@ -275,6 +276,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'Create Category',
       submitting: 'Creating...',
       errorFallback: 'Unable to create category. Please try again.',
+      networkError: 'Unable to connect to the server. Please check your connection and try again.',
     },
     projects: {
       activeHeading: 'Active Projects',
@@ -466,6 +468,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'ایجاد دسته‌بندی',
       submitting: 'در حال ایجاد...',
       errorFallback: 'ایجاد دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
     },
     projects: {
       activeHeading: 'پروژه‌های فعال',

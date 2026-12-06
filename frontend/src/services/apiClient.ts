@@ -107,6 +107,8 @@ export interface ParsedBackendError {
   message: string;
   hasServerMessage: boolean;
   fieldErrors: Record<string, string>;
+  issueMessages: string[];
+  isNetworkError: boolean;
 }
 
 /**
@@ -118,9 +120,12 @@ export function parseBackendError(error: unknown): ParsedBackendError {
       message: error instanceof Error ? error.message : String(error),
       hasServerMessage: false,
       fieldErrors: {},
+      issueMessages: [],
+      isNetworkError: false,
     };
   }
 
+  const isNetworkError = !error.response && !axios.isCancel(error);
   const statusCode = error.response?.status;
   const rawData = error.response?.data;
   const data: BackendErrorData | undefined =
@@ -133,6 +138,13 @@ export function parseBackendError(error: unknown): ParsedBackendError {
 
   if (Array.isArray(data?.errors)) {
     for (const item of data.errors) {
+      if (typeof item === 'string') {
+        const trimmedMessage = item.trim();
+        if (trimmedMessage) {
+          issueMessages.push(trimmedMessage);
+        }
+        continue;
+      }
       if (!item || typeof item !== 'object') continue;
       const { field, message } = item as BackendValidationIssue;
       if (typeof message !== 'string' || !message.trim()) continue;
@@ -170,6 +182,8 @@ export function parseBackendError(error: unknown): ParsedBackendError {
     message: backendMessage || issueMessages.join(', ') || error.message,
     hasServerMessage,
     fieldErrors,
+    issueMessages,
+    isNetworkError,
   };
 }
 

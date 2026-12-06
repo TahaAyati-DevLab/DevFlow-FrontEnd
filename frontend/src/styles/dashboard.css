@@ -1262,6 +1262,9 @@
 
 /* Global 5-Second Apple Liquid Glass Status Banners */
 .df-status-banner {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1278,9 +1281,25 @@
   font-weight: 500;
 }
 
+.df-status-banner--success {
+  border-color: var(--df-success-border);
+}
+
+.df-status-banner--error {
+  border-color: var(--df-error-border);
+}
+
 .df-status-banner-body svg {
   color: var(--df-accent);
   flex-shrink: 0;
+}
+
+.df-status-banner--success .df-status-banner-body svg {
+  color: var(--df-success);
+}
+
+.df-status-banner--error .df-status-banner-body svg {
+  color: var(--df-error);
 }
 
 .df-status-banner-body {
@@ -1288,6 +1307,11 @@
   align-items: center;
   gap: 0.55rem;
   min-width: 0;
+}
+
+.df-status-banner-body span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .df-status-banner-close {
@@ -1599,7 +1623,7 @@
 
 .df-modal-error {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   padding: 0.55rem 0.75rem;
   border-radius: 10px;
@@ -1607,6 +1631,16 @@
   border: 1px solid var(--df-error-border);
   color: var(--df-error);
   font-size: 0.8125rem;
+}
+
+.df-modal-error svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
+.df-modal-error span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .df-modal-actions {

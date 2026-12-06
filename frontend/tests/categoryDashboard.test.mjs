@@ -10,6 +10,7 @@ import { createServer } from 'vite';
 const frontendRoot = path.resolve(import.meta.dirname, '..');
 
 let viteServer;
+let apiClientModule;
 let dashboardServiceModule;
 let categoryServiceModule;
 let mainLayoutModule;
@@ -35,6 +36,7 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
       appType: 'custom',
     });
 
+    apiClientModule = await viteServer.ssrLoadModule('/src/services/apiClient.ts');
     dashboardServiceModule = await viteServer.ssrLoadModule('/src/services/dashboardService.ts');
     categoryServiceModule = await viteServer.ssrLoadModule('/src/services/categoryService.ts');
     mainLayoutModule = await viteServer.ssrLoadModule('/src/layouts/MainLayout.tsx');
@@ -85,18 +87,170 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.deepEqual(withoutCategories.categories, []);
   });
 
-  it('creates categories via isolated categoryService mock fallback and supports AbortSignal', async () => {
-    const { createCategory } = categoryServiceModule;
+  it('sends POST /api/category/ with withCredentials: true, parses 201 payload, and supports AbortSignal', async () => {
+    const { apiClient } = apiClientModule;
+    const { createCategory, parseCreateCategoryResponse } = categoryServiceModule;
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
 
-    const created = await createCategory({ title: '  Backend API  ' });
-    assert.ok(created.id.startsWith('cat_'));
-    assert.equal(created.title, 'Backend API');
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+      return {
+        data: {
+          success: true,
+          message: 'Category created successfully.',
+          data: {
+            _id: '6753abc123',
+            title: 'Backend API',
+            creator: 'usr_1',
+          },
+        },
+        status: 201,
+        statusText: 'Created',
+        headers: {},
+        config,
+      };
+    };
 
-    const controller = new AbortController();
-    controller.abort();
-    await assert.rejects(() => createCategory({ title: 'Aborted' }, controller.signal), {
-      name: 'AbortError',
-    });
+    try {
+      const result = await createCategory({ title: '  Backend API  ' });
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'post');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/category/');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.deepEqual(JSON.parse(capturedRequests[0].data), { title: 'Backend API' });
+      assert.equal(result.message, 'Category created successfully.');
+      assert.deepEqual(result.category, {
+        id: '6753abc123',
+        title: 'Backend API',
+      });
+
+      const directPayload = parseCreateCategoryResponse({
+        id: 'cat_42',
+        title: 'Design Systems',
+        message: 'Created',
+      });
+      assert.equal(directPayload.message, 'Created');
+      assert.deepEqual(directPayload.category, {
+        id: 'cat_42',
+        title: 'Design Systems',
+      });
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(() => createCategory({ title: 'Aborted' }, controller.signal));
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('resolves 409, 400, 401, 500, and network category errors without leaking technical details', async () => {
+    const { resolveCategoryErrorMessage } = categoryServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const messages = {
+      serverError: 'An unexpected server error occurred. Please try again.',
+      networkError: 'Unable to connect to the server. Please check your connection and try again.',
+      fallbackError: 'Unable to create category. Please try again.',
+    };
+
+    const makeAxiosError = (status, data, code = 'ERR_BAD_REQUEST', msg = `Request failed with status code ${status}`) =>
+      new AxiosError(
+        msg,
+        code,
+        {},
+        {},
+        status !== undefined
+          ? {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config: {},
+              data,
+            }
+          : undefined
+      );
+
+    // 409 Conflict
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(409, {
+          success: false,
+          message: 'A category with this title already exists.',
+        }),
+        messages
+      ),
+      'A category with this title already exists.'
+    );
+
+    // 400 Validation Error (field array)
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(400, {
+          success: false,
+          message: 'Validation failed.',
+          errors: [
+            { field: 'title', message: 'Category title must be at least 3 characters.' },
+          ],
+        }),
+        messages
+      ),
+      'Category title must be at least 3 characters.'
+    );
+
+    // 400 Validation Error (message only)
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(400, {
+          success: false,
+          message: 'Title cannot exceed 50 characters.',
+        }),
+        messages
+      ),
+      'Title cannot exceed 50 characters.'
+    );
+
+    // 401 Unauthorized
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(401, {
+          success: false,
+          message: 'Authentication required. Please log in to continue.',
+        }),
+        messages
+      ),
+      'Authentication required. Please log in to continue.'
+    );
+
+    // 500 Internal Server Error (must NOT leak technical message or status code)
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(500, {
+          success: false,
+          message: 'MongoServerError: E11000 duplicate key stack trace',
+        }),
+        messages
+      ),
+      messages.serverError
+    );
+    assert.equal(
+      resolveCategoryErrorMessage(makeAxiosError(500, '<html>500</html>'), messages),
+      messages.serverError
+    );
+
+    // Network Error (no response)
+    assert.equal(
+      resolveCategoryErrorMessage(
+        makeAxiosError(undefined, undefined, 'ERR_NETWORK', 'Network Error'),
+        messages
+      ),
+      messages.networkError
+    );
   });
 
   it('renders an icon-only Plus (+) button, removes header avatar, and upgrades search & sidebar toggle', () => {
@@ -374,6 +528,7 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.equal(/<textarea\b/i.test(openHtml), false);
     assert.equal(/<select\b/i.test(openHtml), false);
     assert.equal(/type="color"/i.test(openHtml), false);
+    assert.equal(/\b(minLength|maxLength|pattern)=/i.test(openHtml), false);
   });
 
   it('renders CategoriesSection empty and populated states with project-association structure', () => {
