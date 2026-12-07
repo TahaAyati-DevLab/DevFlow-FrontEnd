@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import React from 'react';
@@ -85,6 +86,157 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
       user: { name: 'Alex Morgan' },
     });
     assert.deepEqual(withoutCategories.categories, []);
+  });
+
+  it('sends GET /api/category with withCredentials: true, parses backend payloads, handles 404/errors safely, and supports AbortSignal', async () => {
+    const { apiClient, registerNotFoundHandler } = apiClientModule;
+    const { getCategories, parseCategoriesResponse, resolveCategoryErrorMessage } =
+      categoryServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+      return {
+        data: {
+          success: true,
+          data: [
+            { _id: 'cat_10', title: 'Platform Engineering', creator: 'usr_1' },
+            { id: 'cat_11', name: 'Design Systems' },
+          ],
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const categories = await getCategories();
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'get');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/category');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.deepEqual(categories, [
+        { id: 'cat_10', title: 'Platform Engineering' },
+        { id: 'cat_11', title: 'Design Systems' },
+      ]);
+
+      assert.deepEqual(
+        parseCategoriesResponse([
+          { _id: '1', title: 'Backend' },
+          { id: 2, title: 'Frontend' },
+        ]),
+        [
+          { id: '1', title: 'Backend' },
+          { id: '2', title: 'Frontend' },
+        ]
+      );
+      assert.deepEqual(
+        parseCategoriesResponse({ categories: [{ id: '3', title: 'Infra' }] }),
+        [{ id: '3', title: 'Infra' }]
+      );
+      assert.deepEqual(
+        parseCategoriesResponse({ data: { categories: [{ id: '4', title: 'QA' }] } }),
+        [{ id: '4', title: 'QA' }]
+      );
+      assert.deepEqual(parseCategoriesResponse([]), []);
+      assert.deepEqual(parseCategoriesResponse({ success: true, data: [] }), []);
+
+      assert.throws(
+        () => parseCategoriesResponse('<!doctype html><html></html>'),
+        /Invalid categories response/
+      );
+      assert.throws(
+        () => parseCategoriesResponse({ success: false, message: 'Forbidden resource' }),
+        /Forbidden resource/
+      );
+
+      apiClient.defaults.adapter = async (config) => {
+        throw new AxiosError(
+          'Request failed with status code 404',
+          'ERR_BAD_REQUEST',
+          config,
+          {},
+          {
+            status: 404,
+            statusText: 'Not Found',
+            headers: {},
+            config,
+            data: { success: false, message: 'No category endpoint found.' },
+          }
+        );
+      };
+
+      await assert.rejects(
+        () => getCategories(),
+        (err) => {
+          const message = resolveCategoryErrorMessage(err, {
+            serverError: 'Server error',
+            networkError: 'Network error',
+            fallbackError: 'Fallback error',
+          });
+          assert.equal(message, 'No category endpoint found.');
+          return true;
+        }
+      );
+      assert.equal(notFoundCalls, 0, 'GET /api/category 404 must not hijack full-page NotFoundView');
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(() => getCategories(controller.signal));
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+
+    // Real HTTP integration check over TCP
+    const originalBaseUrl = apiClient.defaults.baseURL;
+    const receivedRequests = [];
+    const server = http.createServer((req, res) => {
+      receivedRequests.push({
+        method: req.method,
+        url: req.url,
+        cookie: req.headers.cookie ?? '',
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          success: true,
+          data: [{ _id: 'srv_1', title: 'Cloud Ops' }],
+        })
+      );
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+      const serverCategories = await getCategories();
+      assert.equal(receivedRequests.length, 1);
+      assert.equal(receivedRequests[0].method, 'GET');
+      assert.equal(receivedRequests[0].url, '/api/category');
+      assert.deepEqual(serverCategories, [{ id: 'srv_1', title: 'Cloud Ops' }]);
+    } finally {
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it('sends POST /api/category/ with withCredentials: true, parses 201 payload, and supports AbortSignal', async () => {
@@ -531,8 +683,32 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.equal(/\b(minLength|maxLength|pattern)=/i.test(openHtml), false);
   });
 
-  it('renders CategoriesSection empty and populated states with project-association structure', () => {
+  it('renders CategoriesSection loading, error, empty, and populated states with project-association structure', () => {
     const { CategoriesSection } = categoriesSectionModule;
+
+    const loadingHtml = renderToStaticMarkup(
+      React.createElement(CategoriesSection, {
+        categories: [],
+        isLoading: true,
+      })
+    );
+    assert.match(loadingHtml, /Loading categories/);
+    assert.match(loadingHtml, /Retrieving categories from the server/);
+    assert.match(loadingHtml, /aria-busy="true"/);
+    assert.equal(/df-section-count-pill/.test(loadingHtml), false);
+
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(CategoriesSection, {
+        categories: [],
+        errorMessage: 'Authentication required.',
+        onRetry: () => {},
+      })
+    );
+    assert.match(errorHtml, /Unable to load categories/);
+    assert.match(errorHtml, /Authentication required\./);
+    assert.match(errorHtml, /role="alert"/);
+    assert.match(errorHtml, />Retry</);
+    assert.equal(/df-section-count-pill/.test(errorHtml), false);
 
     const emptyHtml = renderToStaticMarkup(
       React.createElement(CategoriesSection, { categories: [] })
@@ -540,6 +716,7 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.match(emptyHtml, /Categories/);
     assert.match(emptyHtml, /No categories yet/);
     assert.match(emptyHtml, /df-empty-state--categories/);
+    assert.match(emptyHtml, /df-section-count-pill/);
 
     const populatedHtml = renderToStaticMarkup(
       React.createElement(CategoriesSection, {
@@ -580,7 +757,11 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.match(dashboardPageSource, /SettingsSection/);
     assert.match(dashboardPageSource, /CategoriesSection/);
     assert.match(dashboardPageSource, /CreateCategoryModal/);
+    assert.match(dashboardPageSource, /getCategories/);
+    assert.match(dashboardPageSource, /handleRetryCategories/);
     assert.match(dashboardPageSource, /LOGIN_WELCOME_DURATION_MS/);
+    assert.equal(/createdCategories/.test(dashboardPageSource), false);
+    assert.equal(/dashboardData\?\.categories/.test(dashboardPageSource), false);
     assert.equal(/Engineering workspace/i.test(dashboardPageSource), false);
     assert.equal(typeof dashboardPageModule.DashboardPage, 'function');
 

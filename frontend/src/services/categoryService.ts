@@ -49,6 +49,77 @@ function generateFallbackCategoryId(): string {
   return `cat_${Date.now().toString(36)}`;
 }
 
+function extractCategoriesArray(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+
+  if (!isRecord(raw)) {
+    throw new Error('Invalid categories response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readString(raw.message);
+    if (serverMessage) {
+      throw new CategoryServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to load categories.');
+  }
+
+  if (Array.isArray(raw.data)) {
+    return raw.data;
+  }
+
+  if (Array.isArray(raw.categories)) {
+    return raw.categories;
+  }
+
+  if (Array.isArray(raw.items)) {
+    return raw.items;
+  }
+
+  if (isRecord(raw.data)) {
+    if (Array.isArray(raw.data.categories)) {
+      return raw.data.categories;
+    }
+    if (Array.isArray(raw.data.items)) {
+      return raw.data.items;
+    }
+  }
+
+  if (
+    raw.success === true &&
+    raw.data == null &&
+    raw.categories == null &&
+    raw.items == null
+  ) {
+    return [];
+  }
+
+  throw new Error('Invalid categories response returned by the server.');
+}
+
+/**
+ * Normalizes a backend categories list response into CategoryItem[] without adding mock or static data.
+ */
+export function parseCategoriesResponse(raw: unknown): CategoryItem[] {
+  const rawItems = extractCategoriesArray(raw);
+  const categories: CategoryItem[] = [];
+
+  for (const item of rawItems) {
+    if (!isRecord(item)) continue;
+    const id = readId(item.id ?? item._id);
+    const title = readString(item.title ?? item.name);
+    if (!id && !title) continue;
+    categories.push({
+      id: id ?? '',
+      title: title ?? '',
+    });
+  }
+
+  return categories;
+}
+
 /**
  * Normalizes a backend category creation response into the created CategoryItem and API message.
  */
@@ -98,7 +169,7 @@ export function parseCreateCategoryResponse(
 }
 
 /**
- * Resolves a category creation error into a safe, user-facing message.
+ * Resolves a category API error into a safe, user-facing message.
  * Prevents leaking technical details on 5xx or network failures while preserving backend 4xx messages.
  */
 export function resolveCategoryErrorMessage(
@@ -141,6 +212,19 @@ export function resolveCategoryErrorMessage(
   }
 
   return messages.fallbackError;
+}
+
+/**
+ * Retrieves all categories via GET /api/category with authenticated browser cookies included automatically.
+ */
+export async function getCategories(signal?: AbortSignal): Promise<CategoryItem[]> {
+  const response = await apiClient.get<unknown>('/category', {
+    withCredentials: true,
+    skipNotFoundInterceptor: true,
+    ...(signal ? { signal } : {}),
+  });
+
+  return parseCategoriesResponse(response.data);
 }
 
 /**

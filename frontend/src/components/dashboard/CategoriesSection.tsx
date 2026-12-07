@@ -1,11 +1,14 @@
 import { memo } from 'react';
-import { FolderKanban, Layers } from 'lucide-react';
+import { AlertCircle, FolderKanban, Layers, Loader2, RefreshCw } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
 import type { CategoryItem } from '../../types/dashboard';
 import { formatNumber } from '../../utils/formatLocale';
 
 export interface CategoriesSectionProps {
   categories: CategoryItem[];
+  isLoading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   emptyMessage?: string;
   emptyHint?: string;
   onViewAll?: () => void;
@@ -39,6 +42,9 @@ function resolveCategoryId(category: CategoryItem, index: number): string {
  */
 export const CategoriesSection = memo(function CategoriesSection({
   categories,
+  isLoading = false,
+  errorMessage = null,
+  onRetry,
   emptyMessage,
   emptyHint,
   onViewAll,
@@ -53,6 +59,7 @@ export const CategoriesSection = memo(function CategoriesSection({
   const formattedCount = formatNumber(categories.length, language);
   const countUnit =
     categories.length === 1 ? t.categories.countSingular : t.categories.countPlural;
+  const showLoadedSummary = !isLoading && !errorMessage;
 
   return (
     <section className="df-categories-section" aria-labelledby={headingId}>
@@ -61,22 +68,58 @@ export const CategoriesSection = memo(function CategoriesSection({
           <h2 id={headingId} className="df-section-heading">
             {headingText}
           </h2>
-          <span
-            className="df-section-count-pill"
-            aria-label={`${formattedCount} ${countUnit}`}
-          >
-            {formattedCount}
-          </span>
+          {showLoadedSummary && (
+            <span
+              className="df-section-count-pill"
+              aria-label={`${formattedCount} ${countUnit}`}
+            >
+              {formattedCount}
+            </span>
+          )}
         </div>
 
-        {onViewAll && categories.length > 0 && (
+        {onViewAll && showLoadedSummary && categories.length > 0 && (
           <button type="button" className="df-text-link-btn" onClick={onViewAll}>
             {t.categories.viewAll}
           </button>
         )}
       </div>
 
-      {categories.length > 0 ? (
+      {isLoading ? (
+        <div
+          className="df-card df-state-card df-state-card--categories"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <Loader2 size={22} className="df-state-spinner" aria-hidden="true" />
+          <h3 className="df-state-title">{t.categories.loadingTitle}</h3>
+          <p className="df-state-message">{t.categories.loadingMessage}</p>
+        </div>
+      ) : errorMessage ? (
+        <div
+          className="df-card df-state-card df-state-card--error df-state-card--categories"
+          role="alert"
+        >
+          <span className="df-state-icon df-state-icon--error" aria-hidden="true">
+            <AlertCircle size={20} />
+          </span>
+          <h3 className="df-state-title">{t.categories.errorTitle}</h3>
+          <p className="df-state-message">{errorMessage}</p>
+          {onRetry && (
+            <div className="df-state-actions">
+              <button
+                type="button"
+                className="df-state-btn df-state-btn--primary"
+                onClick={onRetry}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>{t.states.retry}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : categories.length > 0 ? (
         <div
           className={`df-categories-grid${
             layout === 'full' ? ' df-categories-grid--full' : ''

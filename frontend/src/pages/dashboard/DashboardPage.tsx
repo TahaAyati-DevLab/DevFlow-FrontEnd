@@ -32,7 +32,11 @@ import type {
   WeeklyThroughputPoint,
 } from '../../types/dashboard';
 import { parseBackendError } from '../../services/apiClient';
-import { createCategory } from '../../services/categoryService';
+import {
+  createCategory,
+  getCategories,
+  resolveCategoryErrorMessage,
+} from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
 import {
   LOGIN_WELCOME_DURATION_MS,
@@ -58,17 +62,6 @@ interface ActionNotice {
   message: string;
 }
 
-function getCategoryIdentifier(category: CategoryItem): string | undefined {
-  const candidate = category as CategoryItem & { _id?: unknown };
-  if (typeof category.id === 'string' && category.id.trim()) {
-    return category.id.trim();
-  }
-  if (typeof candidate._id === 'string' && candidate._id.trim()) {
-    return candidate._id.trim();
-  }
-  return undefined;
-}
-
 function getCategoryDisplayTitle(category: CategoryItem): string {
   const candidate = category as CategoryItem & { name?: unknown };
   if (typeof category.title === 'string') return category.title;
@@ -91,11 +84,32 @@ export function DashboardPage() {
     readTransientLoginMessage()
   );
 
-  const [createdCategories, setCreatedCategories] = useState<CategoryItem[]>([]);
+  const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
+  const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const [categoriesReloadNonce, setCategoriesReloadNonce] = useState(0);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
   const createCategoryAbortRef = useRef<AbortController | null>(null);
+  const latestCategoriesRequestIdRef = useRef(0);
+  const categoryErrorMessagesRef = useRef({
+    serverError: t.states.errorServer,
+    networkError: t.categories.networkError,
+    fallbackError: t.categories.errorFallback,
+  });
+
+  useEffect(() => {
+    categoryErrorMessagesRef.current = {
+      serverError: t.states.errorServer,
+      networkError: t.categories.networkError,
+      fallbackError: t.categories.errorFallback,
+    };
+  }, [
+    t.categories.errorFallback,
+    t.categories.networkError,
+    t.states.errorServer,
+  ]);
 
   const isDashboardReady = !isLoading && !errorMessage && Boolean(dashboardData);
 
@@ -176,6 +190,49 @@ export function DashboardPage() {
   }, [reloadNonce, t.states.errorDefault, t.states.errorServer]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const requestId = ++latestCategoriesRequestIdRef.current;
+
+    getCategories(controller.signal)
+      .then((items) => {
+        if (
+          controller.signal.aborted ||
+          requestId !== latestCategoriesRequestIdRef.current
+        ) {
+          return;
+        }
+        setCategories(items);
+        setCategoriesError(null);
+      })
+      .catch((error: unknown) => {
+        if (
+          axios.isCancel(error) ||
+          controller.signal.aborted ||
+          requestId !== latestCategoriesRequestIdRef.current
+        ) {
+          return;
+        }
+        setCategories(EMPTY_CATEGORIES);
+        setCategoriesError(
+          resolveCategoryErrorMessage(error, categoryErrorMessagesRef.current)
+        );
+      })
+      .finally(() => {
+        if (
+          controller.signal.aborted ||
+          requestId !== latestCategoriesRequestIdRef.current
+        ) {
+          return;
+        }
+        setIsCategoriesLoading(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [categoriesReloadNonce]);
+
+  useEffect(() => {
     return () => {
       createCategoryAbortRef.current?.abort();
     };
@@ -199,6 +256,15 @@ export function DashboardPage() {
     setIsLoading(true);
     setErrorMessage(null);
     setReloadNonce((prev) => prev + 1);
+    setIsCategoriesLoading(true);
+    setCategoriesError(null);
+    setCategoriesReloadNonce((prev) => prev + 1);
+  }, []);
+
+  const handleRetryCategories = useCallback(() => {
+    setIsCategoriesLoading(true);
+    setCategoriesError(null);
+    setCategoriesReloadNonce((prev) => prev + 1);
   }, []);
 
   const handleOpenCreateCategory = useCallback(() => {
@@ -227,21 +293,41 @@ export function DashboardPage() {
         const result = await createCategory({ title }, controller.signal);
         if (controller.signal.aborted) return;
 
-        setCreatedCategories((prev) => {
-          const createdId = getCategoryIdentifier(result.category);
-          if (
-            createdId &&
-            prev.some((item) => getCategoryIdentifier(item) === createdId)
-          ) {
-            return prev;
-          }
-          return [...prev, result.category];
-        });
-
         const noticeMessage =
           result.message?.trim() ||
           `${t.states.categoryCreatedPrefix}${result.category.title}${t.states.categoryCreatedSuffix}`;
         showTransientActionNotice(noticeMessage, 'success');
+
+        const refreshRequestId = ++latestCategoriesRequestIdRef.current;
+
+        try {
+          const freshCategories = await getCategories(controller.signal);
+          if (
+            controller.signal.aborted ||
+            refreshRequestId !== latestCategoriesRequestIdRef.current
+          ) {
+            return;
+          }
+          setCategories(freshCategories);
+          setCategoriesError(null);
+          setIsCategoriesLoading(false);
+        } catch (refreshError: unknown) {
+          if (
+            axios.isCancel(refreshError) ||
+            controller.signal.aborted ||
+            refreshRequestId !== latestCategoriesRequestIdRef.current
+          ) {
+            return;
+          }
+          setCategories(EMPTY_CATEGORIES);
+          setCategoriesError(
+            resolveCategoryErrorMessage(
+              refreshError,
+              categoryErrorMessagesRef.current
+            )
+          );
+          setIsCategoriesLoading(false);
+        }
       } finally {
         if (createCategoryAbortRef.current === controller) {
           createCategoryAbortRef.current = null;
@@ -264,21 +350,6 @@ export function DashboardPage() {
 
   const user = dashboardData?.user;
   const normalizedQuery = searchQuery.trim().toLowerCase();
-
-  const backendCategories = dashboardData?.categories ?? EMPTY_CATEGORIES;
-  const categories = useMemo(() => {
-    if (createdCategories.length === 0) return backendCategories;
-    const seenIds = new Set(
-      backendCategories
-        .map((cat) => getCategoryIdentifier(cat))
-        .filter((id): id is string => Boolean(id))
-    );
-    const uniqueCreated = createdCategories.filter((cat) => {
-      const id = getCategoryIdentifier(cat);
-      return !id || !seenIds.has(id);
-    });
-    return [...backendCategories, ...uniqueCreated];
-  }, [backendCategories, createdCategories]);
 
   const projects = dashboardData?.projects ?? EMPTY_PROJECTS;
   const tasks = dashboardData?.tasks ?? EMPTY_TASKS;
@@ -506,6 +577,9 @@ export function DashboardPage() {
 
                 <CategoriesSection
                   categories={filteredCategories}
+                  isLoading={isCategoriesLoading}
+                  errorMessage={categoriesError}
+                  onRetry={handleRetryCategories}
                   emptyMessage={emptyCategoriesMessage}
                   emptyHint={emptyCategoriesHint}
                   onViewAll={handleViewAllCategories}
@@ -598,6 +672,9 @@ export function DashboardPage() {
             {activeSection === 'categories' && (
               <CategoriesSection
                 categories={filteredCategories}
+                isLoading={isCategoriesLoading}
+                errorMessage={categoriesError}
+                onRetry={handleRetryCategories}
                 emptyMessage={emptyCategoriesMessage}
                 emptyHint={emptyCategoriesHint}
                 layout="full"

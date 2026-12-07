@@ -66,6 +66,11 @@ export interface TranslationDictionary {
     badge: string;
     untitled: string;
     associationReady: string;
+    loadingTitle: string;
+    loadingMessage: string;
+    errorTitle: string;
+    errorFallback: string;
+    networkError: string;
     emptyTitle: string;
     emptyHint: string;
     emptySearchTitle: string;
@@ -260,6 +265,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       badge: 'Category',
       untitled: 'Untitled Category',
       associationReady: 'Ready for project association',
+      loadingTitle: 'Loading categories',
+      loadingMessage: 'Retrieving categories from the server...',
+      errorTitle: 'Unable to load categories',
+      errorFallback: 'Unable to load categories. Please try again.',
+      networkError:
+        'Unable to connect to the server. Please check your connection and try again.',
       emptyTitle: 'No categories yet.',
       emptyHint: 'Use the + button in the top bar to add a category.',
       emptySearchTitle: 'No categories match the current search.',
@@ -452,6 +463,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       badge: 'دسته‌بندی',
       untitled: 'دسته‌بندی بدون عنوان',
       associationReady: 'آماده اتصال به پروژه‌ها',
+      loadingTitle: 'در حال بارگذاری دسته‌بندی‌ها',
+      loadingMessage: 'در حال دریافت دسته‌بندی‌ها از سرور...',
+      errorTitle: 'خطا در بارگذاری دسته‌بندی‌ها',
+      errorFallback: 'بارگذاری دسته‌بندی‌ها ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError:
+        'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
       emptyTitle: 'هنوز دسته‌بندی ایجاد نشده است.',
       emptyHint: 'برای افزودن دسته‌بندی از دکمه + در نوار بالا استفاده کنید.',
       emptySearchTitle: 'دسته‌بندی مطابق جستجو پیدا نشد.',

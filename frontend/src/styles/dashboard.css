@@ -1345,6 +1345,19 @@
   border-color: var(--df-error-border);
 }
 
+.df-state-card--categories {
+  padding: 1.4rem 1.125rem;
+  gap: 0.5rem;
+}
+
+.df-state-card--categories .df-state-title {
+  font-size: 0.95rem;
+}
+
+.df-state-card--categories .df-state-message {
+  font-size: 0.82rem;
+}
+
 .df-state-spinner {
   color: var(--df-accent);
   animation: dfSpin 0.8s linear infinite;
