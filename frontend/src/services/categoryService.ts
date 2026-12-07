@@ -11,6 +11,12 @@ export interface CreateCategoryResult {
   message?: string;
 }
 
+export interface RemoveCategoryResult {
+  deletedId?: string;
+  categories?: CategoryItem[];
+  message?: string;
+}
+
 export interface CategoryErrorMessages {
   serverError: string;
   networkError: string;
@@ -39,6 +45,22 @@ function readString(value: unknown): string | undefined {
 function readId(value: unknown): string | undefined {
   if (typeof value === 'string') return readString(value);
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+function readFirstString(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    const resolved = readString(value);
+    if (resolved !== undefined) return resolved;
+  }
+  return undefined;
+}
+
+function readFirstId(...values: unknown[]): string | undefined {
+  for (const value of values) {
+    const resolved = readId(value);
+    if (resolved !== undefined) return resolved;
+  }
   return undefined;
 }
 
@@ -99,17 +121,13 @@ function extractCategoriesArray(raw: unknown): unknown[] {
   throw new Error('Invalid categories response returned by the server.');
 }
 
-/**
- * Normalizes a backend categories list response into CategoryItem[] without adding mock or static data.
- */
-export function parseCategoriesResponse(raw: unknown): CategoryItem[] {
-  const rawItems = extractCategoriesArray(raw);
+function normalizeCategoryItems(rawItems: unknown[]): CategoryItem[] {
   const categories: CategoryItem[] = [];
 
   for (const item of rawItems) {
     if (!isRecord(item)) continue;
-    const id = readId(item.id ?? item._id);
-    const title = readString(item.title ?? item.name);
+    const id = readFirstId(item.id, item._id);
+    const title = readFirstString(item.title, item.name);
     if (!id && !title) continue;
     categories.push({
       id: id ?? '',
@@ -118,6 +136,21 @@ export function parseCategoriesResponse(raw: unknown): CategoryItem[] {
   }
 
   return categories;
+}
+
+/**
+ * Extracts the backend identifier (id or _id) from a CategoryItem without inventing fallback IDs.
+ */
+export function getCategoryIdentifier(category: CategoryItem): string | undefined {
+  const candidate = category as CategoryItem & { _id?: unknown };
+  return readFirstId(category.id, candidate._id);
+}
+
+/**
+ * Normalizes a backend categories list response into CategoryItem[] without adding mock or static data.
+ */
+export function parseCategoriesResponse(raw: unknown): CategoryItem[] {
+  return normalizeCategoryItems(extractCategoriesArray(raw));
 }
 
 /**
@@ -145,14 +178,15 @@ export function parseCreateCategoryResponse(
       ? raw.category
       : raw;
 
-  const message =
-    readString(raw.message) ??
-    (source !== raw ? readString(source.message) : undefined);
+  const message = readFirstString(
+    raw.message,
+    source !== raw ? source.message : undefined
+  );
 
-  const id = readId(source.id ?? source._id);
+  const id = readFirstId(source.id, source._id);
   const hasExplicitConfirmation = raw.success === true || Boolean(message);
   const title =
-    readString(source.title ?? source.name) ??
+    readFirstString(source.title, source.name) ??
     (hasExplicitConfirmation ? readString(fallbackTitle) : undefined);
 
   if (!title) {
@@ -164,6 +198,98 @@ export function parseCreateCategoryResponse(
       id: id ?? generateFallbackCategoryId(),
       title,
     },
+    ...(message ? { message } : {}),
+  };
+}
+
+function extractCategoriesFromRemovePayload(raw: UnknownRecord): CategoryItem[] | undefined {
+  if (Array.isArray(raw.categories)) {
+    return normalizeCategoryItems(raw.categories);
+  }
+  if (Array.isArray(raw.items)) {
+    return normalizeCategoryItems(raw.items);
+  }
+  if (isRecord(raw.data)) {
+    if (Array.isArray(raw.data.categories)) {
+      return normalizeCategoryItems(raw.data.categories);
+    }
+    if (Array.isArray(raw.data.items)) {
+      return normalizeCategoryItems(raw.data.items);
+    }
+  }
+  if (
+    Array.isArray(raw.data) &&
+    raw.data.some(
+      (item) =>
+        isRecord(item) &&
+        Boolean(readId(item.id ?? item._id) || readString(item.title ?? item.name))
+    )
+  ) {
+    return normalizeCategoryItems(raw.data);
+  }
+  return undefined;
+}
+
+/**
+ * Normalizes a backend category removal response, supporting 204 empty bodies,
+ * status/message payloads, and optional updated category lists from the server.
+ */
+export function parseRemoveCategoryResponse(raw: unknown): RemoveCategoryResult {
+  if (raw === undefined || raw === null) {
+    return {};
+  }
+
+  if (typeof raw === 'string') {
+    if (raw.trim() === '') {
+      return {};
+    }
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  if (Array.isArray(raw)) {
+    if (raw.every(isRecord)) {
+      return { categories: normalizeCategoryItems(raw) };
+    }
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  if (!isRecord(raw)) {
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readString(raw.message);
+    if (serverMessage) {
+      throw new CategoryServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to remove category.');
+  }
+
+  const nestedData = isRecord(raw.data) ? raw.data : undefined;
+  const nestedCategory = isRecord(raw.category) ? raw.category : undefined;
+
+  const message = readFirstString(
+    raw.message,
+    nestedData?.message,
+    nestedCategory?.message
+  );
+
+  const deletedId = readFirstId(
+    raw.deletedId,
+    raw.id,
+    raw._id,
+    nestedData?.deletedId,
+    nestedData?.id,
+    nestedData?._id,
+    nestedCategory?.id,
+    nestedCategory?._id
+  );
+
+  const categories = extractCategoriesFromRemovePayload(raw);
+
+  return {
+    ...(deletedId ? { deletedId } : {}),
+    ...(categories !== undefined ? { categories } : {}),
     ...(message ? { message } : {}),
   };
 }
@@ -246,4 +372,28 @@ export async function createCategory(
   );
 
   return parseCreateCategoryResponse(response.data, title);
+}
+
+/**
+ * Removes a category via DELETE /api/category/remove/:id with authenticated browser cookies included automatically.
+ */
+export async function removeCategory(
+  id: string,
+  signal?: AbortSignal
+): Promise<RemoveCategoryResult> {
+  const categoryId = readId(id);
+  if (!categoryId) {
+    throw new Error('Category identifier is required.');
+  }
+
+  const response = await apiClient.delete<unknown>(
+    `/category/remove/${encodeURIComponent(categoryId)}`,
+    {
+      withCredentials: true,
+      skipNotFoundInterceptor: true,
+      ...(signal ? { signal } : {}),
+    }
+  );
+
+  return parseRemoveCategoryResponse(response.data);
 }

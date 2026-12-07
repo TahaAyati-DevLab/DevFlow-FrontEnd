@@ -22,6 +22,7 @@ let welcomeCardModule;
 let settingsSectionModule;
 let categoriesSectionModule;
 let createCategoryModalModule;
+let deleteCategoryModalModule;
 let dashboardPageModule;
 let transientAuthNoticeModule;
 let translationsModule;
@@ -55,6 +56,9 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     );
     createCategoryModalModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/CreateCategoryModal.tsx'
+    );
+    deleteCategoryModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/DeleteCategoryModal.tsx'
     );
     dashboardPageModule = await viteServer.ssrLoadModule('/src/pages/dashboard/DashboardPage.tsx');
     transientAuthNoticeModule = await viteServer.ssrLoadModule('/src/utils/transientAuthNotice.ts');
@@ -299,6 +303,193 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
       await assert.rejects(() => createCategory({ title: 'Aborted' }, controller.signal));
     } finally {
       apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('sends DELETE /api/category/remove/:id with actual ID, withCredentials: true, skips global 404 hijacking, and handles success/error payloads', async () => {
+    const { apiClient, registerNotFoundHandler } = apiClientModule;
+    const {
+      getCategoryIdentifier,
+      parseRemoveCategoryResponse,
+      removeCategory,
+      resolveCategoryErrorMessage,
+    } = categoryServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+      return {
+        data: {
+          success: true,
+          message: 'Category removed successfully.',
+          data: { _id: '6753abc123', title: 'Platform Engineering' },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const actualId = getCategoryIdentifier({ _id: '6753abc123', id: '', title: 'Platform Engineering' });
+      assert.equal(actualId, '6753abc123');
+
+      const result = await removeCategory('6753abc123');
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'delete');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/category/remove/6753abc123');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.equal(result.message, 'Category removed successfully.');
+      assert.equal(result.deletedId, '6753abc123');
+      assert.equal(result.categories, undefined);
+
+      // URL-encodes special characters and never sends empty IDs
+      await removeCategory('cat/special?1');
+      assert.equal(capturedRequests[1].url, '/category/remove/cat%2Fspecial%3F1');
+      await assert.rejects(() => removeCategory('   '), /Category identifier is required/);
+
+      // Parses 204/empty body and server-returned category lists safely
+      assert.deepEqual(parseRemoveCategoryResponse(undefined), {});
+      assert.deepEqual(parseRemoveCategoryResponse(''), {});
+      assert.deepEqual(
+        parseRemoveCategoryResponse({
+          success: true,
+          message: 'Removed',
+          categories: [{ _id: 'cat_2', title: 'Remaining' }],
+        }),
+        {
+          message: 'Removed',
+          categories: [{ id: 'cat_2', title: 'Remaining' }],
+        }
+      );
+      assert.deepEqual(
+        parseRemoveCategoryResponse({
+          success: true,
+          message: 'Removed',
+          data: [],
+        }),
+        {
+          message: 'Removed',
+        }
+      );
+      assert.throws(
+        () => parseRemoveCategoryResponse({ success: false, message: 'Not owner of category.' }),
+        /Not owner of category\./
+      );
+      assert.throws(
+        () => parseRemoveCategoryResponse('<!doctype html><html></html>'),
+        /Invalid category response/
+      );
+
+      // Failed deletion (403 / 404 / 500) preserves safe messages and never triggers full-page 404
+      for (const [status, serverMsg, expected] of [
+        [404, 'Category not found.', 'Category not found.'],
+        [403, 'You do not have permission to remove this category.', 'You do not have permission to remove this category.'],
+        [400, 'Invalid category ID.', 'Invalid category ID.'],
+        [500, 'MongoServerError: internal stack trace', 'Server error'],
+      ]) {
+        apiClient.defaults.adapter = async (config) => {
+          throw new AxiosError(
+            `Request failed with status code ${status}`,
+            'ERR_BAD_REQUEST',
+            config,
+            {},
+            {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config,
+              data: { success: false, message: serverMsg },
+            }
+          );
+        };
+
+        await assert.rejects(
+          () => removeCategory('6753abc123'),
+          (err) => {
+            const resolved = resolveCategoryErrorMessage(err, {
+              serverError: 'Server error',
+              networkError: 'Network error',
+              fallbackError: 'Fallback error',
+            });
+            assert.equal(resolved, expected);
+            return true;
+          }
+        );
+      }
+      assert.equal(notFoundCalls, 0, 'DELETE /api/category/remove/:id 404 must not hijack full-page NotFoundView');
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(() => removeCategory('6753abc123', controller.signal));
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+
+    // Real HTTP integration check over TCP
+    const originalBaseUrl = apiClient.defaults.baseURL;
+    const receivedRequests = [];
+    const server = http.createServer((req, res) => {
+      receivedRequests.push({
+        method: req.method,
+        url: req.url,
+      });
+      if (req.url === '/api/category/remove/real_id_99') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            message: 'Category deleted from server.',
+            categories: [{ _id: 'real_id_100', title: 'Remaining Category' }],
+          })
+        );
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, message: 'Category does not exist.' }));
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+      const removed = await removeCategory('real_id_99');
+      assert.equal(receivedRequests.length, 1);
+      assert.equal(receivedRequests[0].method, 'DELETE');
+      assert.equal(receivedRequests[0].url, '/api/category/remove/real_id_99');
+      assert.equal(removed.message, 'Category deleted from server.');
+      assert.deepEqual(removed.categories, [{ id: 'real_id_100', title: 'Remaining Category' }]);
+
+      await assert.rejects(() => removeCategory('missing_id'), (err) => {
+        const msg = resolveCategoryErrorMessage(err, {
+          serverError: 'Server error',
+          networkError: 'Network error',
+          fallbackError: 'Fallback error',
+        });
+        assert.equal(msg, 'Category does not exist.');
+        return true;
+      });
+    } finally {
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 
@@ -730,6 +921,56 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.match(populatedHtml, /Developer Experience/);
     assert.match(populatedHtml, /df-category-card/);
     assert.match(populatedHtml, /data-project-association-slot="ready"/);
+
+    const deletableHtml = renderToStaticMarkup(
+      React.createElement(CategoriesSection, {
+        categories: [
+          { id: 'cat_1', title: 'Core Infrastructure' },
+          { id: '', title: 'Missing Id Category' },
+        ],
+        onRequestDelete: () => {},
+        deletingCategoryId: 'cat_1',
+      })
+    );
+    assert.match(deletableHtml, /aria-label="Delete category: Core Infrastructure"/);
+    assert.match(deletableHtml, /aria-busy="true"/);
+    assert.match(deletableHtml, /disabled=""/);
+    assert.match(deletableHtml, /df-category-delete-btn/);
+  });
+
+  it('renders DeleteCategoryModal confirmation dialog safely with no input fields', () => {
+    const { DeleteCategoryModal } = deleteCategoryModalModule;
+    const { TRANSLATIONS } = translationsModule;
+
+    const closedHtml = renderToStaticMarkup(
+      React.createElement(DeleteCategoryModal, {
+        category: null,
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.equal(closedHtml, '');
+
+    const openHtml = renderToStaticMarkup(
+      React.createElement(DeleteCategoryModal, {
+        category: { id: 'cat_42', title: 'Platform Engineering' },
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.match(openHtml, /role="dialog"/);
+    assert.match(openHtml, /aria-modal="true"/);
+    assert.match(openHtml, />Delete Category</);
+    assert.match(openHtml, /Platform Engineering/);
+    assert.match(openHtml, />Cancel</);
+    assert.equal(/<input\b/i.test(openHtml), false);
+
+    assert.ok(TRANSLATIONS.en.categories.deleteAction);
+    assert.ok(TRANSLATIONS.fa.categories.deleteAction);
+    assert.ok(TRANSLATIONS.en.deleteCategoryModal.confirm);
+    assert.ok(TRANSLATIONS.fa.deleteCategoryModal.confirm);
+    assert.ok(TRANSLATIONS.en.states.categoryDeletedPrefix);
+    assert.ok(TRANSLATIONS.fa.states.categoryDeletedPrefix);
   });
 
   it('enforces fixed sidebar scroll, Light/Dark Liquid Glass, RTL, New Task menu, and performance optimizations', async () => {
@@ -757,7 +998,10 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.match(dashboardPageSource, /SettingsSection/);
     assert.match(dashboardPageSource, /CategoriesSection/);
     assert.match(dashboardPageSource, /CreateCategoryModal/);
+    assert.match(dashboardPageSource, /DeleteCategoryModal/);
     assert.match(dashboardPageSource, /getCategories/);
+    assert.match(dashboardPageSource, /removeCategory/);
+    assert.match(dashboardPageSource, /isDeletingCategoryRef/);
     assert.match(dashboardPageSource, /handleRetryCategories/);
     assert.match(dashboardPageSource, /LOGIN_WELCOME_DURATION_MS/);
     assert.equal(/createdCategories/.test(dashboardPageSource), false);

@@ -14,6 +14,7 @@ import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewC
 import { StatCards } from '../../components/dashboard/StatCards';
 import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
 import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
+import { DeleteCategoryModal } from '../../components/dashboard/DeleteCategoryModal';
 import { SettingsSection } from '../../components/dashboard/SettingsSection';
 import { ProjectCard } from '../../components/dashboard/ProjectCard';
 import { TaskThroughputCard } from '../../components/dashboard/TaskThroughputCard';
@@ -35,6 +36,8 @@ import { parseBackendError } from '../../services/apiClient';
 import {
   createCategory,
   getCategories,
+  getCategoryIdentifier,
+  removeCategory,
   resolveCategoryErrorMessage,
 } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
@@ -89,9 +92,15 @@ export function DashboardPage() {
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoriesReloadNonce, setCategoriesReloadNonce] = useState(0);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [categoryPendingDelete, setCategoryPendingDelete] = useState<CategoryItem | null>(
+    null
+  );
+  const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
   const createCategoryAbortRef = useRef<AbortController | null>(null);
+  const deleteCategoryAbortRef = useRef<AbortController | null>(null);
+  const isDeletingCategoryRef = useRef(false);
   const latestCategoriesRequestIdRef = useRef(0);
   const categoryErrorMessagesRef = useRef({
     serverError: t.states.errorServer,
@@ -235,6 +244,7 @@ export function DashboardPage() {
   useEffect(() => {
     return () => {
       createCategoryAbortRef.current?.abort();
+      deleteCategoryAbortRef.current?.abort();
     };
   }, []);
 
@@ -275,6 +285,16 @@ export function DashboardPage() {
     setIsCreateCategoryOpen(false);
   }, []);
 
+  const handleRequestDeleteCategory = useCallback((category: CategoryItem) => {
+    if (isDeletingCategoryRef.current) return;
+    setCategoryPendingDelete(category);
+  }, []);
+
+  const handleCloseDeleteCategory = useCallback(() => {
+    if (isDeletingCategoryRef.current) return;
+    setCategoryPendingDelete(null);
+  }, []);
+
   const handleSelectNewProject = useCallback(() => {
     showTransientActionNotice(t.states.projectCreateUnavailable);
   }, [showTransientActionNotice, t.states.projectCreateUnavailable]);
@@ -282,6 +302,39 @@ export function DashboardPage() {
   const handleSelectNewTask = useCallback(() => {
     showTransientActionNotice(t.states.taskCreateUnavailable);
   }, [showTransientActionNotice, t.states.taskCreateUnavailable]);
+
+  const syncCategoriesFromBackend = useCallback(async (signal: AbortSignal) => {
+    const refreshRequestId = ++latestCategoriesRequestIdRef.current;
+
+    try {
+      const freshCategories = await getCategories(signal);
+      if (
+        signal.aborted ||
+        refreshRequestId !== latestCategoriesRequestIdRef.current
+      ) {
+        return;
+      }
+      setCategories(freshCategories);
+      setCategoriesError(null);
+      setIsCategoriesLoading(false);
+    } catch (refreshError: unknown) {
+      if (
+        axios.isCancel(refreshError) ||
+        signal.aborted ||
+        refreshRequestId !== latestCategoriesRequestIdRef.current
+      ) {
+        return;
+      }
+      setCategories(EMPTY_CATEGORIES);
+      setCategoriesError(
+        resolveCategoryErrorMessage(
+          refreshError,
+          categoryErrorMessagesRef.current
+        )
+      );
+      setIsCategoriesLoading(false);
+    }
+  }, []);
 
   const handleCreateCategory = useCallback(
     async (title: string) => {
@@ -298,36 +351,7 @@ export function DashboardPage() {
           `${t.states.categoryCreatedPrefix}${result.category.title}${t.states.categoryCreatedSuffix}`;
         showTransientActionNotice(noticeMessage, 'success');
 
-        const refreshRequestId = ++latestCategoriesRequestIdRef.current;
-
-        try {
-          const freshCategories = await getCategories(controller.signal);
-          if (
-            controller.signal.aborted ||
-            refreshRequestId !== latestCategoriesRequestIdRef.current
-          ) {
-            return;
-          }
-          setCategories(freshCategories);
-          setCategoriesError(null);
-          setIsCategoriesLoading(false);
-        } catch (refreshError: unknown) {
-          if (
-            axios.isCancel(refreshError) ||
-            controller.signal.aborted ||
-            refreshRequestId !== latestCategoriesRequestIdRef.current
-          ) {
-            return;
-          }
-          setCategories(EMPTY_CATEGORIES);
-          setCategoriesError(
-            resolveCategoryErrorMessage(
-              refreshError,
-              categoryErrorMessagesRef.current
-            )
-          );
-          setIsCategoriesLoading(false);
-        }
+        await syncCategoriesFromBackend(controller.signal);
       } finally {
         if (createCategoryAbortRef.current === controller) {
           createCategoryAbortRef.current = null;
@@ -336,8 +360,62 @@ export function DashboardPage() {
     },
     [
       showTransientActionNotice,
+      syncCategoriesFromBackend,
       t.states.categoryCreatedPrefix,
       t.states.categoryCreatedSuffix,
+    ]
+  );
+
+  const handleDeleteCategory = useCallback(
+    async (category: CategoryItem) => {
+      if (isDeletingCategoryRef.current) return;
+
+      const categoryId = getCategoryIdentifier(category);
+      if (!categoryId) {
+        throw new Error(t.deleteCategoryModal.errorFallback);
+      }
+
+      isDeletingCategoryRef.current = true;
+      setDeletingCategoryId(categoryId);
+      const controller = new AbortController();
+      deleteCategoryAbortRef.current = controller;
+
+      try {
+        const result = await removeCategory(categoryId, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const displayTitle =
+          getCategoryDisplayTitle(category).trim() || t.categories.untitled;
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.categoryDeletedPrefix}${displayTitle}${t.states.categoryDeletedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+
+        if (result.categories !== undefined) {
+          latestCategoriesRequestIdRef.current += 1;
+          setCategories(result.categories);
+          setCategoriesError(null);
+          setIsCategoriesLoading(false);
+        } else {
+          await syncCategoriesFromBackend(controller.signal);
+        }
+      } finally {
+        isDeletingCategoryRef.current = false;
+        if (!controller.signal.aborted) {
+          setDeletingCategoryId(null);
+        }
+        if (deleteCategoryAbortRef.current === controller) {
+          deleteCategoryAbortRef.current = null;
+        }
+      }
+    },
+    [
+      showTransientActionNotice,
+      syncCategoriesFromBackend,
+      t.categories.untitled,
+      t.deleteCategoryModal.errorFallback,
+      t.states.categoryDeletedPrefix,
+      t.states.categoryDeletedSuffix,
     ]
   );
 
@@ -580,6 +658,8 @@ export function DashboardPage() {
                   isLoading={isCategoriesLoading}
                   errorMessage={categoriesError}
                   onRetry={handleRetryCategories}
+                  onRequestDelete={handleRequestDeleteCategory}
+                  deletingCategoryId={deletingCategoryId}
                   emptyMessage={emptyCategoriesMessage}
                   emptyHint={emptyCategoriesHint}
                   onViewAll={handleViewAllCategories}
@@ -675,6 +755,8 @@ export function DashboardPage() {
                 isLoading={isCategoriesLoading}
                 errorMessage={categoriesError}
                 onRetry={handleRetryCategories}
+                onRequestDelete={handleRequestDeleteCategory}
+                deletingCategoryId={deletingCategoryId}
                 emptyMessage={emptyCategoriesMessage}
                 emptyHint={emptyCategoriesHint}
                 layout="full"
@@ -754,6 +836,12 @@ export function DashboardPage() {
         isOpen={isCreateCategoryOpen}
         onClose={handleCloseCreateCategory}
         onSubmit={handleCreateCategory}
+      />
+
+      <DeleteCategoryModal
+        category={categoryPendingDelete}
+        onClose={handleCloseDeleteCategory}
+        onConfirm={handleDeleteCategory}
       />
     </MainLayout>
   );

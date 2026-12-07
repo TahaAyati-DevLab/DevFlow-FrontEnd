@@ -436,6 +436,51 @@
   gap: 0.5rem;
 }
 
+.df-category-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.df-category-delete-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--lg-border);
+  background-color: var(--lg-surface-inset);
+  color: var(--df-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .df-category-delete-btn:hover:not(:disabled) {
+    color: var(--df-error);
+    background-color: var(--df-error-bg);
+    border-color: var(--df-error-border);
+  }
+}
+
+.df-category-delete-btn:focus-visible {
+  outline: 2px solid var(--df-error);
+  outline-offset: 2px;
+  color: var(--df-error);
+  border-color: var(--df-error-border);
+}
+
+.df-category-delete-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .df-category-icon {
   width: 30px;
   height: 30px;
@@ -1530,6 +1575,25 @@
   flex-shrink: 0;
 }
 
+.df-modal-icon-badge--danger {
+  background: var(--df-error-bg);
+  border-color: var(--df-error-border);
+  color: var(--df-error);
+}
+
+.df-modal-description {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--df-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.df-modal-description strong {
+  color: var(--df-text);
+  font-weight: 600;
+}
+
 .df-modal-title {
   margin: 0;
   font-size: 1.025rem;
@@ -1731,6 +1795,22 @@
   cursor: not-allowed;
 }
 
+.df-modal-submit--danger {
+  border-color: var(--df-error);
+  background-color: var(--df-error);
+}
+
+.df-modal-submit--danger:hover:not(:disabled) {
+  border-color: var(--df-error);
+  background-color: var(--df-error);
+  filter: brightness(1.08);
+}
+
+.df-modal-submit--danger:focus-visible {
+  outline: 2px solid var(--df-error);
+  outline-offset: 2px;
+}
+
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .df-welcome-card,
   .df-stat-card,
@@ -1828,6 +1908,7 @@
   .df-stat-card,
   .df-text-link-btn,
   .df-category-card,
+  .df-category-delete-btn,
   .df-project-card,
   .df-progress-fill,
   .df-task-row,

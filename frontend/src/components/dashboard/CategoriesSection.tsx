@@ -1,6 +1,14 @@
-import { memo } from 'react';
-import { AlertCircle, FolderKanban, Layers, Loader2, RefreshCw } from 'lucide-react';
+import { memo, useCallback, type MouseEvent } from 'react';
+import {
+  AlertCircle,
+  FolderKanban,
+  Layers,
+  Loader2,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
+import { getCategoryIdentifier } from '../../services/categoryService';
 import type { CategoryItem } from '../../types/dashboard';
 import { formatNumber } from '../../utils/formatLocale';
 
@@ -9,6 +17,8 @@ export interface CategoriesSectionProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   onRetry?: () => void;
+  onRequestDelete?: (category: CategoryItem) => void;
+  deletingCategoryId?: string | null;
   emptyMessage?: string;
   emptyHint?: string;
   onViewAll?: () => void;
@@ -26,17 +36,6 @@ function resolveCategoryTitle(category: CategoryItem, fallback: string): string 
   return fallback;
 }
 
-function resolveCategoryId(category: CategoryItem, index: number): string {
-  const candidate = category as CategoryItem & { _id?: unknown };
-  if (typeof category.id === 'string' && category.id.trim()) {
-    return category.id;
-  }
-  if (typeof candidate._id === 'string' && candidate._id.trim()) {
-    return candidate._id;
-  }
-  return `category-${index}`;
-}
-
 /**
  * Dedicated Liquid Glass category section displaying backend categories and project-association slots.
  */
@@ -45,12 +44,27 @@ export const CategoriesSection = memo(function CategoriesSection({
   isLoading = false,
   errorMessage = null,
   onRetry,
+  onRequestDelete,
+  deletingCategoryId = null,
   emptyMessage,
   emptyHint,
   onViewAll,
   layout = 'overview',
 }: CategoriesSectionProps) {
   const { language, t } = usePreferences();
+
+  const handleDeleteClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (!onRequestDelete || deletingCategoryId) return;
+      const indexAttr = event.currentTarget.dataset.categoryIndex;
+      if (indexAttr === undefined) return;
+      const index = Number(indexAttr);
+      const selected = categories[index];
+      if (!selected) return;
+      onRequestDelete(selected);
+    },
+    [categories, deletingCategoryId, onRequestDelete]
+  );
 
   const headingId = layout === 'full' ? 'all-categories-heading' : 'categories-heading';
   const headingText = layout === 'full' ? t.categories.allHeading : t.categories.heading;
@@ -126,8 +140,11 @@ export const CategoriesSection = memo(function CategoriesSection({
           }`}
         >
           {categories.map((category, index) => {
-            const id = resolveCategoryId(category, index);
+            const actualId = getCategoryIdentifier(category);
+            const id = actualId ?? `category-${index}`;
             const title = resolveCategoryTitle(category, t.categories.untitled);
+            const isThisDeleting = Boolean(actualId && deletingCategoryId === actualId);
+            const isDeleteDisabled = Boolean(deletingCategoryId) || !actualId;
 
             return (
               <article key={id} className="df-category-card">
@@ -135,7 +152,31 @@ export const CategoriesSection = memo(function CategoriesSection({
                   <span className="df-category-icon" aria-hidden="true">
                     <Layers size={16} />
                   </span>
-                  <span className="df-category-badge">{t.categories.badge}</span>
+                  <div className="df-category-card-actions">
+                    <span className="df-category-badge">{t.categories.badge}</span>
+                    {onRequestDelete && (
+                      <button
+                        type="button"
+                        className="df-category-delete-btn"
+                        data-category-index={index}
+                        onClick={handleDeleteClick}
+                        disabled={isDeleteDisabled}
+                        aria-label={`${t.categories.deleteAction}: ${title}`}
+                        aria-busy={isThisDeleting}
+                        title={t.categories.deleteAction}
+                      >
+                        {isThisDeleting ? (
+                          <Loader2
+                            size={14}
+                            className="df-state-spinner"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Trash2 size={14} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <h3 className="df-category-title">

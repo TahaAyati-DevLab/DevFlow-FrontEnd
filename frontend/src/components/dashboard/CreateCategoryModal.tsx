@@ -10,6 +10,7 @@ import {
 import axios from 'axios';
 import { AlertCircle, Layers, Loader2, X } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { resolveCategoryErrorMessage } from '../../services/categoryService';
 
 export interface CreateCategoryModalProps {
@@ -17,9 +18,6 @@ export interface CreateCategoryModalProps {
   onClose: () => void;
   onSubmit: (title: string) => Promise<void>;
 }
-
-const FOCUSABLE_SELECTOR =
-  'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 interface CreateCategoryDialogProps {
   onClose: () => void;
@@ -34,8 +32,6 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const previousActiveRef = useRef<HTMLElement | null>(null);
-  const onCloseRef = useRef(onClose);
   const isMountedRef = useRef(true);
   const isSubmittingRef = useRef(false);
   const errorFocusTimerRef = useRef<number | null>(null);
@@ -43,10 +39,6 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
   const [title, setTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -58,62 +50,13 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
     };
   }, []);
 
-  useEffect(() => {
-    previousActiveRef.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const focusTimer = requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        if (isSubmittingRef.current) return;
-        event.preventDefault();
-        onCloseRef.current();
-        return;
-      }
-
-      if (event.key === 'Tab' && dialogRef.current) {
-        const focusable = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-        );
-        if (focusable.length === 0) return;
-
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        const active = document.activeElement;
-
-        if (event.shiftKey) {
-          if (active === first || !dialogRef.current.contains(active)) {
-            event.preventDefault();
-            last.focus();
-          }
-        } else if (active === last || !dialogRef.current.contains(active)) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      cancelAnimationFrame(focusTimer);
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-
-      const previous = previousActiveRef.current;
-      if (previous && previous.isConnected && previous !== document.body) {
-        previous.focus();
-      } else {
-        document.querySelector<HTMLElement>('.df-create-trigger')?.focus();
-      }
-    };
-  }, []);
+  useModalDialog({
+    dialogRef,
+    initialFocusRef: inputRef,
+    isBusyRef: isSubmittingRef,
+    onClose,
+    fallbackFocusSelector: '.df-create-trigger',
+  });
 
   const handleTitleChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     setTitle(event.target.value);
@@ -122,8 +65,8 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
 
   const handleCancel = useCallback(() => {
     if (isSubmittingRef.current) return;
-    onCloseRef.current();
-  }, []);
+    onClose();
+  }, [onClose]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -140,7 +83,7 @@ function CreateCategoryDialog({ onClose, onSubmit }: CreateCategoryDialogProps) 
         setErrorMessage(null);
         isSubmittingRef.current = false;
         setIsSubmitting(false);
-        onCloseRef.current();
+        onClose();
       }
     } catch (error: unknown) {
       if (

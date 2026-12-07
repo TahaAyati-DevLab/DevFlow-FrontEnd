@@ -77,6 +77,7 @@ export interface TranslationDictionary {
     emptySearchHint: string;
     countSingular: string;
     countPlural: string;
+    deleteAction: string;
   };
   categoryModal: {
     title: string;
@@ -86,6 +87,17 @@ export interface TranslationDictionary {
     cancel: string;
     submit: string;
     submitting: string;
+    errorFallback: string;
+    networkError: string;
+  };
+  deleteCategoryModal: {
+    title: string;
+    closeLabel: string;
+    confirmPrefix: string;
+    confirmSuffix: string;
+    cancel: string;
+    confirm: string;
+    deleting: string;
     errorFallback: string;
     networkError: string;
   };
@@ -159,6 +171,8 @@ export interface TranslationDictionary {
     taskCreateUnavailable: string;
     categoryCreatedPrefix: string;
     categoryCreatedSuffix: string;
+    categoryDeletedPrefix: string;
+    categoryDeletedSuffix: string;
   };
   auth: {
     loginTitle: string;
@@ -277,6 +291,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       emptySearchHint: 'Try a different keyword or clear the search input.',
       countSingular: 'category',
       countPlural: 'categories',
+      deleteAction: 'Delete category',
     },
     categoryModal: {
       title: 'Create Category',
@@ -287,6 +302,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'Create Category',
       submitting: 'Creating...',
       errorFallback: 'Unable to create category. Please try again.',
+      networkError: 'Unable to connect to the server. Please check your connection and try again.',
+    },
+    deleteCategoryModal: {
+      title: 'Delete Category',
+      closeLabel: 'Close modal',
+      confirmPrefix: 'Are you sure you want to delete "',
+      confirmSuffix: '"? This action cannot be undone.',
+      cancel: 'Cancel',
+      confirm: 'Delete Category',
+      deleting: 'Deleting...',
+      errorFallback: 'Unable to delete category. Please try again.',
       networkError: 'Unable to connect to the server. Please check your connection and try again.',
     },
     projects: {
@@ -359,6 +385,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       taskCreateUnavailable: 'Task creation will be available in an upcoming update.',
       categoryCreatedPrefix: 'Category "',
       categoryCreatedSuffix: '" created.',
+      categoryDeletedPrefix: 'Category "',
+      categoryDeletedSuffix: '" deleted.',
     },
     auth: {
       loginTitle: 'Welcome back',
@@ -475,6 +503,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       emptySearchHint: 'عبارت دیگری امتحان کنید یا جستجو را پاک کنید.',
       countSingular: 'دسته‌بندی',
       countPlural: 'دسته‌بندی',
+      deleteAction: 'حذف دسته‌بندی',
     },
     categoryModal: {
       title: 'ایجاد دسته‌بندی',
@@ -485,6 +514,17 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'ایجاد دسته‌بندی',
       submitting: 'در حال ایجاد...',
       errorFallback: 'ایجاد دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+    },
+    deleteCategoryModal: {
+      title: 'حذف دسته‌بندی',
+      closeLabel: 'بستن پنجره',
+      confirmPrefix: 'آیا از حذف دسته‌بندی «',
+      confirmSuffix: '» مطمئن هستید؟ این عملیات قابل بازگشت نیست.',
+      cancel: 'انصراف',
+      confirm: 'حذف دسته‌بندی',
+      deleting: 'در حال حذف...',
+      errorFallback: 'حذف دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
       networkError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
     },
     projects: {
@@ -557,6 +597,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       taskCreateUnavailable: 'ایجاد کار در به‌روزرسانی بعدی فعال خواهد شد.',
       categoryCreatedPrefix: 'دسته‌بندی «',
       categoryCreatedSuffix: '» ایجاد شد.',
+      categoryDeletedPrefix: 'دسته‌بندی «',
+      categoryDeletedSuffix: '» حذف شد.',
     },
     auth: {
       loginTitle: 'خوش آمدید',
