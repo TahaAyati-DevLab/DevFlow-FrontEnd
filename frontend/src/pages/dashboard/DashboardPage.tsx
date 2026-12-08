@@ -14,6 +14,7 @@ import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewC
 import { StatCards } from '../../components/dashboard/StatCards';
 import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
 import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
+import { EditCategoryModal } from '../../components/dashboard/EditCategoryModal';
 import { DeleteCategoryModal } from '../../components/dashboard/DeleteCategoryModal';
 import { SettingsSection } from '../../components/dashboard/SettingsSection';
 import { ProjectCard } from '../../components/dashboard/ProjectCard';
@@ -37,8 +38,10 @@ import {
   createCategory,
   getCategories,
   getCategoryIdentifier,
+  getCategoryTitle,
   removeCategory,
   resolveCategoryErrorMessage,
+  updateCategory,
 } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
 import {
@@ -65,13 +68,6 @@ interface ActionNotice {
   message: string;
 }
 
-function getCategoryDisplayTitle(category: CategoryItem): string {
-  const candidate = category as CategoryItem & { name?: unknown };
-  if (typeof category.title === 'string') return category.title;
-  if (typeof candidate.name === 'string') return candidate.name;
-  return '';
-}
-
 export function DashboardPage() {
   const { language, t } = usePreferences();
 
@@ -92,6 +88,10 @@ export function DashboardPage() {
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [categoriesReloadNonce, setCategoriesReloadNonce] = useState(0);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [categoryPendingEdit, setCategoryPendingEdit] = useState<CategoryItem | null>(
+    null
+  );
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [categoryPendingDelete, setCategoryPendingDelete] = useState<CategoryItem | null>(
     null
   );
@@ -99,7 +99,9 @@ export function DashboardPage() {
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
   const createCategoryAbortRef = useRef<AbortController | null>(null);
+  const updateCategoryAbortRef = useRef<AbortController | null>(null);
   const deleteCategoryAbortRef = useRef<AbortController | null>(null);
+  const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
   const latestCategoriesRequestIdRef = useRef(0);
   const categoryErrorMessagesRef = useRef({
@@ -244,6 +246,7 @@ export function DashboardPage() {
   useEffect(() => {
     return () => {
       createCategoryAbortRef.current?.abort();
+      updateCategoryAbortRef.current?.abort();
       deleteCategoryAbortRef.current?.abort();
     };
   }, []);
@@ -285,8 +288,18 @@ export function DashboardPage() {
     setIsCreateCategoryOpen(false);
   }, []);
 
+  const handleRequestEditCategory = useCallback((category: CategoryItem) => {
+    if (isUpdatingCategoryRef.current || isDeletingCategoryRef.current) return;
+    setCategoryPendingEdit(category);
+  }, []);
+
+  const handleCloseEditCategory = useCallback(() => {
+    if (isUpdatingCategoryRef.current) return;
+    setCategoryPendingEdit(null);
+  }, []);
+
   const handleRequestDeleteCategory = useCallback((category: CategoryItem) => {
-    if (isDeletingCategoryRef.current) return;
+    if (isDeletingCategoryRef.current || isUpdatingCategoryRef.current) return;
     setCategoryPendingDelete(category);
   }, []);
 
@@ -366,6 +379,59 @@ export function DashboardPage() {
     ]
   );
 
+  const handleUpdateCategory = useCallback(
+    async (category: CategoryItem, title: string) => {
+      if (isUpdatingCategoryRef.current || isDeletingCategoryRef.current) return;
+
+      const categoryId = getCategoryIdentifier(category);
+      if (!categoryId) {
+        throw new Error(t.editCategoryModal.errorFallback);
+      }
+
+      isUpdatingCategoryRef.current = true;
+      setEditingCategoryId(categoryId);
+      const controller = new AbortController();
+      updateCategoryAbortRef.current = controller;
+
+      try {
+        const result = await updateCategory(categoryId, { title }, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.categoryUpdatedPrefix}${result.category.title}${t.states.categoryUpdatedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+
+        latestCategoriesRequestIdRef.current += 1;
+        if (result.categories !== undefined) {
+          setCategories(result.categories);
+        } else {
+          setCategories((prev) =>
+            prev.map((item) =>
+              getCategoryIdentifier(item) === categoryId ? result.category : item
+            )
+          );
+        }
+        setCategoriesError(null);
+        setIsCategoriesLoading(false);
+      } finally {
+        isUpdatingCategoryRef.current = false;
+        if (!controller.signal.aborted) {
+          setEditingCategoryId(null);
+        }
+        if (updateCategoryAbortRef.current === controller) {
+          updateCategoryAbortRef.current = null;
+        }
+      }
+    },
+    [
+      showTransientActionNotice,
+      t.editCategoryModal.errorFallback,
+      t.states.categoryUpdatedPrefix,
+      t.states.categoryUpdatedSuffix,
+    ]
+  );
+
   const handleDeleteCategory = useCallback(
     async (category: CategoryItem) => {
       if (isDeletingCategoryRef.current) return;
@@ -384,8 +450,7 @@ export function DashboardPage() {
         const result = await removeCategory(categoryId, controller.signal);
         if (controller.signal.aborted) return;
 
-        const displayTitle =
-          getCategoryDisplayTitle(category).trim() || t.categories.untitled;
+        const displayTitle = getCategoryTitle(category, t.categories.untitled);
         const noticeMessage =
           result.message?.trim() ||
           `${t.states.categoryDeletedPrefix}${displayTitle}${t.states.categoryDeletedSuffix}`;
@@ -438,7 +503,7 @@ export function DashboardPage() {
   const filteredCategories = useMemo(() => {
     if (!normalizedQuery) return categories;
     return categories.filter((category) =>
-      getCategoryDisplayTitle(category).toLowerCase().includes(normalizedQuery)
+      getCategoryTitle(category).toLowerCase().includes(normalizedQuery)
     );
   }, [categories, normalizedQuery]);
 
@@ -658,7 +723,9 @@ export function DashboardPage() {
                   isLoading={isCategoriesLoading}
                   errorMessage={categoriesError}
                   onRetry={handleRetryCategories}
+                  onRequestEdit={handleRequestEditCategory}
                   onRequestDelete={handleRequestDeleteCategory}
+                  editingCategoryId={editingCategoryId}
                   deletingCategoryId={deletingCategoryId}
                   emptyMessage={emptyCategoriesMessage}
                   emptyHint={emptyCategoriesHint}
@@ -755,7 +822,9 @@ export function DashboardPage() {
                 isLoading={isCategoriesLoading}
                 errorMessage={categoriesError}
                 onRetry={handleRetryCategories}
+                onRequestEdit={handleRequestEditCategory}
                 onRequestDelete={handleRequestDeleteCategory}
+                editingCategoryId={editingCategoryId}
                 deletingCategoryId={deletingCategoryId}
                 emptyMessage={emptyCategoriesMessage}
                 emptyHint={emptyCategoriesHint}
@@ -836,6 +905,12 @@ export function DashboardPage() {
         isOpen={isCreateCategoryOpen}
         onClose={handleCloseCreateCategory}
         onSubmit={handleCreateCategory}
+      />
+
+      <EditCategoryModal
+        category={categoryPendingEdit}
+        onClose={handleCloseEditCategory}
+        onSubmit={handleUpdateCategory}
       />
 
       <DeleteCategoryModal

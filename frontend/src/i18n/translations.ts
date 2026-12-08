@@ -77,6 +77,7 @@ export interface TranslationDictionary {
     emptySearchHint: string;
     countSingular: string;
     countPlural: string;
+    editAction: string;
     deleteAction: string;
   };
   categoryModal: {
@@ -87,6 +88,19 @@ export interface TranslationDictionary {
     cancel: string;
     submit: string;
     submitting: string;
+    errorFallback: string;
+    networkError: string;
+  };
+  editCategoryModal: {
+    title: string;
+    closeLabel: string;
+    fieldLabel: string;
+    placeholder: string;
+    cancel: string;
+    submit: string;
+    submitting: string;
+    notFoundError: string;
+    conflictError: string;
     errorFallback: string;
     networkError: string;
   };
@@ -171,6 +185,8 @@ export interface TranslationDictionary {
     taskCreateUnavailable: string;
     categoryCreatedPrefix: string;
     categoryCreatedSuffix: string;
+    categoryUpdatedPrefix: string;
+    categoryUpdatedSuffix: string;
     categoryDeletedPrefix: string;
     categoryDeletedSuffix: string;
   };
@@ -291,6 +307,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       emptySearchHint: 'Try a different keyword or clear the search input.',
       countSingular: 'category',
       countPlural: 'categories',
+      editAction: 'Edit category',
       deleteAction: 'Delete category',
     },
     categoryModal: {
@@ -302,6 +319,19 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'Create Category',
       submitting: 'Creating...',
       errorFallback: 'Unable to create category. Please try again.',
+      networkError: 'Unable to connect to the server. Please check your connection and try again.',
+    },
+    editCategoryModal: {
+      title: 'Edit Category',
+      closeLabel: 'Close modal',
+      fieldLabel: 'Title',
+      placeholder: 'e.g. Platform Engineering',
+      cancel: 'Cancel',
+      submit: 'Save Changes',
+      submitting: 'Saving...',
+      notFoundError: 'Category not found. It may have been deleted.',
+      conflictError: 'A category with this title already exists.',
+      errorFallback: 'Unable to update category. Please try again.',
       networkError: 'Unable to connect to the server. Please check your connection and try again.',
     },
     deleteCategoryModal: {
@@ -385,6 +415,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       taskCreateUnavailable: 'Task creation will be available in an upcoming update.',
       categoryCreatedPrefix: 'Category "',
       categoryCreatedSuffix: '" created.',
+      categoryUpdatedPrefix: 'Category "',
+      categoryUpdatedSuffix: '" updated.',
       categoryDeletedPrefix: 'Category "',
       categoryDeletedSuffix: '" deleted.',
     },
@@ -503,6 +535,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       emptySearchHint: 'عبارت دیگری امتحان کنید یا جستجو را پاک کنید.',
       countSingular: 'دسته‌بندی',
       countPlural: 'دسته‌بندی',
+      editAction: 'ویرایش دسته‌بندی',
       deleteAction: 'حذف دسته‌بندی',
     },
     categoryModal: {
@@ -514,6 +547,19 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'ایجاد دسته‌بندی',
       submitting: 'در حال ایجاد...',
       errorFallback: 'ایجاد دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+    },
+    editCategoryModal: {
+      title: 'ویرایش دسته‌بندی',
+      closeLabel: 'بستن پنجره',
+      fieldLabel: 'عنوان',
+      placeholder: 'مثلاً مهندسی پلتفرم',
+      cancel: 'انصراف',
+      submit: 'ذخیره تغییرات',
+      submitting: 'در حال ذخیره...',
+      notFoundError: 'دسته‌بندی مورد نظر یافت نشد. ممکن است قبلاً حذف شده باشد.',
+      conflictError: 'دسته‌بندی دیگری با این عنوان از قبل وجود دارد.',
+      errorFallback: 'به‌روزرسانی دسته‌بندی ناموفق بود. لطفاً دوباره تلاش کنید.',
       networkError: 'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
     },
     deleteCategoryModal: {
@@ -597,6 +643,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       taskCreateUnavailable: 'ایجاد کار در به‌روزرسانی بعدی فعال خواهد شد.',
       categoryCreatedPrefix: 'دسته‌بندی «',
       categoryCreatedSuffix: '» ایجاد شد.',
+      categoryUpdatedPrefix: 'دسته‌بندی «',
+      categoryUpdatedSuffix: '» به‌روزرسانی شد.',
       categoryDeletedPrefix: 'دسته‌بندی «',
       categoryDeletedSuffix: '» حذف شد.',
     },

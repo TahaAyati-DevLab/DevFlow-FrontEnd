@@ -1,14 +1,18 @@
-import { memo, useCallback, type MouseEvent } from 'react';
+import { memo, useCallback } from 'react';
 import {
   AlertCircle,
   FolderKanban,
   Layers,
   Loader2,
+  Pencil,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
-import { getCategoryIdentifier } from '../../services/categoryService';
+import {
+  getCategoryIdentifier,
+  getCategoryTitle,
+} from '../../services/categoryService';
 import type { CategoryItem } from '../../types/dashboard';
 import { formatNumber } from '../../utils/formatLocale';
 
@@ -17,7 +21,9 @@ export interface CategoriesSectionProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   onRetry?: () => void;
+  onRequestEdit?: (category: CategoryItem) => void;
   onRequestDelete?: (category: CategoryItem) => void;
+  editingCategoryId?: string | null;
   deletingCategoryId?: string | null;
   emptyMessage?: string;
   emptyHint?: string;
@@ -25,16 +31,120 @@ export interface CategoriesSectionProps {
   layout?: 'overview' | 'full';
 }
 
-function resolveCategoryTitle(category: CategoryItem, fallback: string): string {
-  const candidate = category as CategoryItem & { name?: unknown };
-  if (typeof category.title === 'string' && category.title.trim()) {
-    return category.title.trim();
-  }
-  if (typeof candidate.name === 'string' && candidate.name.trim()) {
-    return candidate.name.trim();
-  }
-  return fallback;
+interface CategoryCardProps {
+  category: CategoryItem;
+  badgeLabel: string;
+  untitledLabel: string;
+  associationLabel: string;
+  editLabel: string;
+  deleteLabel: string;
+  onRequestEdit?: (category: CategoryItem) => void;
+  onRequestDelete?: (category: CategoryItem) => void;
+  isEditing: boolean;
+  isDeleting: boolean;
+  isActionLocked: boolean;
 }
+
+const CategoryCard = memo(function CategoryCard({
+  category,
+  badgeLabel,
+  untitledLabel,
+  associationLabel,
+  editLabel,
+  deleteLabel,
+  onRequestEdit,
+  onRequestDelete,
+  isEditing,
+  isDeleting,
+  isActionLocked,
+}: CategoryCardProps) {
+  const actualId = getCategoryIdentifier(category);
+  const title = getCategoryTitle(category, untitledLabel);
+  const isDisabled = isActionLocked || !actualId;
+
+  const handleEditClick = useCallback(() => {
+    if (!onRequestEdit || isDisabled) return;
+    onRequestEdit(category);
+  }, [category, isDisabled, onRequestEdit]);
+
+  const handleDeleteClick = useCallback(() => {
+    if (!onRequestDelete || isDisabled) return;
+    onRequestDelete(category);
+  }, [category, isDisabled, onRequestDelete]);
+
+  return (
+    <article className="df-category-card">
+      <div className="df-category-card-top">
+        <span className="df-category-icon" aria-hidden="true">
+          <Layers size={16} />
+        </span>
+        <div className="df-category-card-actions">
+          <span className="df-category-badge">{badgeLabel}</span>
+          {onRequestEdit && (
+            <button
+              type="button"
+              className="df-category-edit-btn"
+              onClick={handleEditClick}
+              disabled={isDisabled}
+              aria-label={`${editLabel}: ${title}`}
+              aria-busy={isEditing}
+              title={editLabel}
+            >
+              {isEditing ? (
+                <Loader2
+                  size={14}
+                  className="df-state-spinner"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Pencil size={14} aria-hidden="true" />
+              )}
+            </button>
+          )}
+          {onRequestDelete && (
+            <button
+              type="button"
+              className="df-category-delete-btn"
+              onClick={handleDeleteClick}
+              disabled={isDisabled}
+              aria-label={`${deleteLabel}: ${title}`}
+              aria-busy={isDeleting}
+              title={deleteLabel}
+            >
+              {isDeleting ? (
+                <Loader2
+                  size={14}
+                  className="df-state-spinner"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Trash2 size={14} aria-hidden="true" />
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <h3 className="df-category-title">
+        <bdi>{title}</bdi>
+      </h3>
+
+      <div
+        className="df-category-association"
+        data-project-association-slot="ready"
+      >
+        <FolderKanban
+          size={14}
+          className="df-category-association-icon"
+          aria-hidden="true"
+        />
+        <span className="df-category-association-label">
+          {associationLabel}
+        </span>
+      </div>
+    </article>
+  );
+});
 
 /**
  * Dedicated Liquid Glass category section displaying backend categories and project-association slots.
@@ -44,7 +154,9 @@ export const CategoriesSection = memo(function CategoriesSection({
   isLoading = false,
   errorMessage = null,
   onRetry,
+  onRequestEdit,
   onRequestDelete,
+  editingCategoryId = null,
   deletingCategoryId = null,
   emptyMessage,
   emptyHint,
@@ -52,19 +164,6 @@ export const CategoriesSection = memo(function CategoriesSection({
   layout = 'overview',
 }: CategoriesSectionProps) {
   const { language, t } = usePreferences();
-
-  const handleDeleteClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      if (!onRequestDelete || deletingCategoryId) return;
-      const indexAttr = event.currentTarget.dataset.categoryIndex;
-      if (indexAttr === undefined) return;
-      const index = Number(indexAttr);
-      const selected = categories[index];
-      if (!selected) return;
-      onRequestDelete(selected);
-    },
-    [categories, deletingCategoryId, onRequestDelete]
-  );
 
   const headingId = layout === 'full' ? 'all-categories-heading' : 'categories-heading';
   const headingText = layout === 'full' ? t.categories.allHeading : t.categories.heading;
@@ -74,6 +173,7 @@ export const CategoriesSection = memo(function CategoriesSection({
   const countUnit =
     categories.length === 1 ? t.categories.countSingular : t.categories.countPlural;
   const showLoadedSummary = !isLoading && !errorMessage;
+  const isActionLocked = Boolean(editingCategoryId || deletingCategoryId);
 
   return (
     <section className="df-categories-section" aria-labelledby={headingId}>
@@ -142,61 +242,24 @@ export const CategoriesSection = memo(function CategoriesSection({
           {categories.map((category, index) => {
             const actualId = getCategoryIdentifier(category);
             const id = actualId ?? `category-${index}`;
-            const title = resolveCategoryTitle(category, t.categories.untitled);
+            const isThisEditing = Boolean(actualId && editingCategoryId === actualId);
             const isThisDeleting = Boolean(actualId && deletingCategoryId === actualId);
-            const isDeleteDisabled = Boolean(deletingCategoryId) || !actualId;
 
             return (
-              <article key={id} className="df-category-card">
-                <div className="df-category-card-top">
-                  <span className="df-category-icon" aria-hidden="true">
-                    <Layers size={16} />
-                  </span>
-                  <div className="df-category-card-actions">
-                    <span className="df-category-badge">{t.categories.badge}</span>
-                    {onRequestDelete && (
-                      <button
-                        type="button"
-                        className="df-category-delete-btn"
-                        data-category-index={index}
-                        onClick={handleDeleteClick}
-                        disabled={isDeleteDisabled}
-                        aria-label={`${t.categories.deleteAction}: ${title}`}
-                        aria-busy={isThisDeleting}
-                        title={t.categories.deleteAction}
-                      >
-                        {isThisDeleting ? (
-                          <Loader2
-                            size={14}
-                            className="df-state-spinner"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Trash2 size={14} aria-hidden="true" />
-                        )}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <h3 className="df-category-title">
-                  <bdi>{title}</bdi>
-                </h3>
-
-                <div
-                  className="df-category-association"
-                  data-project-association-slot="ready"
-                >
-                  <FolderKanban
-                    size={14}
-                    className="df-category-association-icon"
-                    aria-hidden="true"
-                  />
-                  <span className="df-category-association-label">
-                    {t.categories.associationReady}
-                  </span>
-                </div>
-              </article>
+              <CategoryCard
+                key={id}
+                category={category}
+                badgeLabel={t.categories.badge}
+                untitledLabel={t.categories.untitled}
+                associationLabel={t.categories.associationReady}
+                editLabel={t.categories.editAction}
+                deleteLabel={t.categories.deleteAction}
+                onRequestEdit={onRequestEdit}
+                onRequestDelete={onRequestDelete}
+                isEditing={isThisEditing}
+                isDeleting={isThisDeleting}
+                isActionLocked={isActionLocked}
+              />
             );
           })}
         </div>

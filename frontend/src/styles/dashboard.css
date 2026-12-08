@@ -443,6 +443,7 @@
   flex-shrink: 0;
 }
 
+.df-category-edit-btn,
 .df-category-delete-btn {
   width: 28px;
   height: 28px;
@@ -462,11 +463,24 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .df-category-edit-btn:hover:not(:disabled) {
+    color: var(--df-accent);
+    background-color: var(--df-info-bg);
+    border-color: var(--df-info-border);
+  }
+
   .df-category-delete-btn:hover:not(:disabled) {
     color: var(--df-error);
     background-color: var(--df-error-bg);
     border-color: var(--df-error-border);
   }
+}
+
+.df-category-edit-btn:focus-visible {
+  outline: 2px solid var(--df-accent);
+  outline-offset: 2px;
+  color: var(--df-accent);
+  border-color: var(--df-info-border);
 }
 
 .df-category-delete-btn:focus-visible {
@@ -476,6 +490,7 @@
   border-color: var(--df-error-border);
 }
 
+.df-category-edit-btn:disabled,
 .df-category-delete-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -1908,6 +1923,7 @@
   .df-stat-card,
   .df-text-link-btn,
   .df-category-card,
+  .df-category-edit-btn,
   .df-category-delete-btn,
   .df-project-card,
   .df-progress-fill,

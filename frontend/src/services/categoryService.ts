@@ -11,6 +11,16 @@ export interface CreateCategoryResult {
   message?: string;
 }
 
+export interface UpdateCategoryPayload {
+  title: string;
+}
+
+export interface UpdateCategoryResult {
+  category: CategoryItem;
+  categories?: CategoryItem[];
+  message?: string;
+}
+
 export interface RemoveCategoryResult {
   deletedId?: string;
   categories?: CategoryItem[];
@@ -21,6 +31,8 @@ export interface CategoryErrorMessages {
   serverError: string;
   networkError: string;
   fallbackError: string;
+  notFoundError?: string;
+  conflictError?: string;
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -147,19 +159,30 @@ export function getCategoryIdentifier(category: CategoryItem): string | undefine
 }
 
 /**
+ * Extracts a category's display title (supporting title or name) with an optional fallback.
+ */
+export function getCategoryTitle(category: CategoryItem, fallback = ''): string {
+  const candidate = category as CategoryItem & { name?: unknown };
+  return readFirstString(category.title, candidate.name) ?? fallback;
+}
+
+/**
  * Normalizes a backend categories list response into CategoryItem[] without adding mock or static data.
  */
 export function parseCategoriesResponse(raw: unknown): CategoryItem[] {
   return normalizeCategoryItems(extractCategoriesArray(raw));
 }
 
-/**
- * Normalizes a backend category creation response into the created CategoryItem and API message.
- */
-export function parseCreateCategoryResponse(
+function extractCategoryMutationBase(
   raw: unknown,
+  defaultFailMessage: string,
   fallbackTitle?: string
-): CreateCategoryResult {
+): {
+  rawRecord: UnknownRecord;
+  message?: string;
+  id?: string;
+  title?: string;
+} {
   if (!isRecord(raw)) {
     throw new Error('Invalid category response returned by the server.');
   }
@@ -169,7 +192,7 @@ export function parseCreateCategoryResponse(
     if (serverMessage) {
       throw new CategoryServerMessageError(serverMessage);
     }
-    throw new Error('Failed to create category.');
+    throw new Error(defaultFailMessage);
   }
 
   const source = isRecord(raw.data)
@@ -189,6 +212,22 @@ export function parseCreateCategoryResponse(
     readFirstString(source.title, source.name) ??
     (hasExplicitConfirmation ? readString(fallbackTitle) : undefined);
 
+  return { rawRecord: raw, message, id, title };
+}
+
+/**
+ * Normalizes a backend category creation response into the created CategoryItem and API message.
+ */
+export function parseCreateCategoryResponse(
+  raw: unknown,
+  fallbackTitle?: string
+): CreateCategoryResult {
+  const { message, id, title } = extractCategoryMutationBase(
+    raw,
+    'Failed to create category.',
+    fallbackTitle
+  );
+
   if (!title) {
     throw new Error('Invalid category response returned by the server.');
   }
@@ -202,7 +241,7 @@ export function parseCreateCategoryResponse(
   };
 }
 
-function extractCategoriesFromRemovePayload(raw: UnknownRecord): CategoryItem[] | undefined {
+function extractCategoriesFromListPayload(raw: UnknownRecord): CategoryItem[] | undefined {
   if (Array.isArray(raw.categories)) {
     return normalizeCategoryItems(raw.categories);
   }
@@ -228,6 +267,42 @@ function extractCategoriesFromRemovePayload(raw: UnknownRecord): CategoryItem[] 
     return normalizeCategoryItems(raw.data);
   }
   return undefined;
+}
+
+/**
+ * Normalizes a backend category update response into the updated CategoryItem, optional list, and API message.
+ */
+export function parseUpdateCategoryResponse(
+  raw: unknown,
+  fallbackId?: string,
+  fallbackTitle?: string
+): UpdateCategoryResult {
+  const { rawRecord, message, id, title } = extractCategoryMutationBase(
+    raw,
+    'Failed to update category.',
+    fallbackTitle
+  );
+
+  const categories = extractCategoriesFromListPayload(rawRecord);
+  const resolvedId = id ?? readId(fallbackId);
+  const matchedFromList =
+    categories && resolvedId
+      ? categories.find((item) => getCategoryIdentifier(item) === resolvedId)
+      : undefined;
+  const resolvedTitle = title ?? matchedFromList?.title;
+
+  if (!resolvedId || !resolvedTitle) {
+    throw new Error('Invalid category response returned by the server.');
+  }
+
+  return {
+    category: {
+      id: resolvedId,
+      title: resolvedTitle,
+    },
+    ...(categories !== undefined ? { categories } : {}),
+    ...(message ? { message } : {}),
+  };
 }
 
 /**
@@ -285,7 +360,7 @@ export function parseRemoveCategoryResponse(raw: unknown): RemoveCategoryResult 
     nestedCategory?._id
   );
 
-  const categories = extractCategoriesFromRemovePayload(raw);
+  const categories = extractCategoriesFromListPayload(raw);
 
   return {
     ...(deletedId ? { deletedId } : {}),
@@ -337,6 +412,14 @@ export function resolveCategoryErrorMessage(
     return parsed.message;
   }
 
+  if (parsed.statusCode === 404 && messages.notFoundError) {
+    return messages.notFoundError;
+  }
+
+  if (parsed.statusCode === 409 && messages.conflictError) {
+    return messages.conflictError;
+  }
+
   return messages.fallbackError;
 }
 
@@ -372,6 +455,34 @@ export async function createCategory(
   );
 
   return parseCreateCategoryResponse(response.data, title);
+}
+
+/**
+ * Updates a category via PUT /api/category/update/:id with authenticated browser cookies included automatically.
+ */
+export async function updateCategory(
+  id: string,
+  payload: UpdateCategoryPayload,
+  signal?: AbortSignal
+): Promise<UpdateCategoryResult> {
+  const categoryId = readId(id);
+  if (!categoryId) {
+    throw new Error('Category identifier is required.');
+  }
+
+  const title = payload.title.trim();
+
+  const response = await apiClient.put<unknown>(
+    `/category/update/${encodeURIComponent(categoryId)}`,
+    { title },
+    {
+      withCredentials: true,
+      skipNotFoundInterceptor: true,
+      ...(signal ? { signal } : {}),
+    }
+  );
+
+  return parseUpdateCategoryResponse(response.data, categoryId, title);
 }
 
 /**

@@ -5,6 +5,7 @@ import { usePreferences } from '../../context/preferencesContext';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import {
   getCategoryIdentifier,
+  getCategoryTitle,
   resolveCategoryErrorMessage,
 } from '../../services/categoryService';
 import type { CategoryItem } from '../../types/dashboard';
@@ -19,17 +20,6 @@ interface DeleteCategoryDialogProps {
   category: CategoryItem;
   onClose: () => void;
   onConfirm: (category: CategoryItem) => Promise<void>;
-}
-
-function resolveDisplayTitle(category: CategoryItem, fallback: string): string {
-  const candidate = category as CategoryItem & { name?: unknown };
-  if (typeof category.title === 'string' && category.title.trim()) {
-    return category.title.trim();
-  }
-  if (typeof candidate.name === 'string' && candidate.name.trim()) {
-    return candidate.name.trim();
-  }
-  return fallback;
 }
 
 function DeleteCategoryDialog({
@@ -109,7 +99,7 @@ function DeleteCategoryDialog({
     }
   };
 
-  const categoryTitle = resolveDisplayTitle(category, t.categories.untitled);
+  const categoryTitle = getCategoryTitle(category, t.categories.untitled);
 
   return (
     <div

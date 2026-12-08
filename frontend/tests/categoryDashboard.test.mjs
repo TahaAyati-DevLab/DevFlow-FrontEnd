@@ -22,6 +22,7 @@ let welcomeCardModule;
 let settingsSectionModule;
 let categoriesSectionModule;
 let createCategoryModalModule;
+let editCategoryModalModule;
 let deleteCategoryModalModule;
 let dashboardPageModule;
 let transientAuthNoticeModule;
@@ -56,6 +57,9 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     );
     createCategoryModalModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/CreateCategoryModal.tsx'
+    );
+    editCategoryModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/EditCategoryModal.tsx'
     );
     deleteCategoryModalModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/DeleteCategoryModal.tsx'
@@ -485,6 +489,247 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
           fallbackError: 'Fallback error',
         });
         assert.equal(msg, 'Category does not exist.');
+        return true;
+      });
+    } finally {
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('sends PUT /api/category/update/:id with exact ID, updated title, withCredentials: true, skips global 404 hijacking, and handles 200/404/409/400/500 responses', async () => {
+    const { apiClient, registerNotFoundHandler } = apiClientModule;
+    const {
+      getCategoryIdentifier,
+      parseUpdateCategoryResponse,
+      resolveCategoryErrorMessage,
+      updateCategory,
+    } = categoryServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+      return {
+        data: {
+          success: true,
+          message: 'Category updated successfully.',
+          data: {
+            _id: '6753abc123',
+            title: 'Platform Core',
+            creator: 'usr_1',
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const actualId = getCategoryIdentifier({ _id: '6753abc123', id: '', title: 'Platform Engineering' });
+      assert.equal(actualId, '6753abc123');
+
+      const result = await updateCategory(actualId, { title: '  Platform Core  ' });
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'put');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/category/update/6753abc123');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.deepEqual(JSON.parse(capturedRequests[0].data), { title: 'Platform Core' });
+      assert.equal(result.message, 'Category updated successfully.');
+      assert.deepEqual(result.category, {
+        id: '6753abc123',
+        title: 'Platform Core',
+      });
+
+      await updateCategory('cat/special?1', { title: 'Special Ops' });
+      assert.equal(capturedRequests[1].url, '/category/update/cat%2Fspecial%3F1');
+      await assert.rejects(
+        () => updateCategory('   ', { title: 'Missing Id' }),
+        /Category identifier is required/
+      );
+
+      assert.deepEqual(
+        parseUpdateCategoryResponse({
+          id: 'cat_42',
+          title: 'Design Systems',
+          message: 'Updated',
+        }),
+        {
+          category: { id: 'cat_42', title: 'Design Systems' },
+          message: 'Updated',
+        }
+      );
+      assert.deepEqual(
+        parseUpdateCategoryResponse(
+          {
+            success: true,
+            message: 'Category updated successfully.',
+          },
+          'cat_99',
+          'Minimal Update'
+        ),
+        {
+          category: { id: 'cat_99', title: 'Minimal Update' },
+          message: 'Category updated successfully.',
+        }
+      );
+      assert.throws(
+        () => parseUpdateCategoryResponse({ success: false, message: 'Duplicate title' }),
+        /Duplicate title/
+      );
+      assert.throws(
+        () => parseUpdateCategoryResponse('<!doctype html><html></html>'),
+        /Invalid category response/
+      );
+
+      const errorMessages = {
+        serverError: 'Server error',
+        networkError: 'Network error',
+        fallbackError: 'Fallback error',
+        notFoundError: 'Fallback not found',
+        conflictError: 'Fallback conflict',
+      };
+
+      for (const [status, data, expected] of [
+        [404, { success: false, message: 'Category not found.' }, 'Category not found.'],
+        [404, '', 'Fallback not found'],
+        [409, { success: false, message: 'A category with this title already exists.' }, 'A category with this title already exists.'],
+        [409, '', 'Fallback conflict'],
+        [
+          400,
+          {
+            success: false,
+            message: 'Validation failed.',
+            errors: [{ field: 'title', message: 'Category title must be at least 3 characters.' }],
+          },
+          'Category title must be at least 3 characters.',
+        ],
+        [401, { success: false, message: 'Authentication required. Please log in to continue.' }, 'Authentication required. Please log in to continue.'],
+        [500, { success: false, message: 'MongoServerError: internal stack trace' }, 'Server error'],
+      ]) {
+        apiClient.defaults.adapter = async (config) => {
+          throw new AxiosError(
+            `Request failed with status code ${status}`,
+            'ERR_BAD_REQUEST',
+            config,
+            {},
+            {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config,
+              data,
+            }
+          );
+        };
+
+        await assert.rejects(
+          () => updateCategory('6753abc123', { title: 'Updated' }),
+          (err) => {
+            assert.equal(resolveCategoryErrorMessage(err, errorMessages), expected);
+            return true;
+          }
+        );
+      }
+      assert.equal(notFoundCalls, 0, 'PUT /api/category/update/:id 404 must not hijack full-page NotFoundView');
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(() => updateCategory('6753abc123', { title: 'Aborted' }, controller.signal));
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+
+    // Real HTTP integration check over TCP
+    const originalBaseUrl = apiClient.defaults.baseURL;
+    const receivedRequests = [];
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        const rawBody = Buffer.concat(chunks).toString('utf8');
+        receivedRequests.push({
+          method: req.method,
+          url: req.url,
+          body: rawBody ? JSON.parse(rawBody) : null,
+        });
+
+        if (req.url === '/api/category/update/real_id_42' && req.method === 'PUT') {
+          if (receivedRequests[receivedRequests.length - 1].body?.title === 'Duplicate Title') {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, message: 'A category with this title already exists.' }));
+            return;
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Category updated successfully.',
+              data: {
+                _id: 'real_id_42',
+                title: receivedRequests[receivedRequests.length - 1].body.title,
+              },
+            })
+          );
+          return;
+        }
+
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Category not found.' }));
+      });
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+      const updated = await updateCategory('real_id_42', { title: 'Cloud Platform' });
+      assert.equal(receivedRequests.length, 1);
+      assert.equal(receivedRequests[0].method, 'PUT');
+      assert.equal(receivedRequests[0].url, '/api/category/update/real_id_42');
+      assert.deepEqual(receivedRequests[0].body, { title: 'Cloud Platform' });
+      assert.equal(updated.message, 'Category updated successfully.');
+      assert.deepEqual(updated.category, { id: 'real_id_42', title: 'Cloud Platform' });
+
+      await assert.rejects(() => updateCategory('missing_id', { title: 'Cloud Platform' }), (err) => {
+        assert.equal(
+          resolveCategoryErrorMessage(err, {
+            serverError: 'Server error',
+            networkError: 'Network error',
+            fallbackError: 'Fallback error',
+          }),
+          'Category not found.'
+        );
+        return true;
+      });
+
+      await assert.rejects(() => updateCategory('real_id_42', { title: 'Duplicate Title' }), (err) => {
+        assert.equal(
+          resolveCategoryErrorMessage(err, {
+            serverError: 'Server error',
+            networkError: 'Network error',
+            fallbackError: 'Fallback error',
+          }),
+          'A category with this title already exists.'
+        );
         return true;
       });
     } finally {
@@ -928,14 +1173,78 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
           { id: 'cat_1', title: 'Core Infrastructure' },
           { id: '', title: 'Missing Id Category' },
         ],
+        onRequestEdit: () => {},
         onRequestDelete: () => {},
         deletingCategoryId: 'cat_1',
       })
     );
+    assert.match(deletableHtml, /aria-label="Edit category: Core Infrastructure"/);
     assert.match(deletableHtml, /aria-label="Delete category: Core Infrastructure"/);
     assert.match(deletableHtml, /aria-busy="true"/);
     assert.match(deletableHtml, /disabled=""/);
+    assert.match(deletableHtml, /df-category-edit-btn/);
     assert.match(deletableHtml, /df-category-delete-btn/);
+
+    const editingHtml = renderToStaticMarkup(
+      React.createElement(CategoriesSection, {
+        categories: [
+          { id: 'cat_1', title: 'Core Infrastructure' },
+          { id: 'cat_2', title: 'Design Systems' },
+        ],
+        onRequestEdit: () => {},
+        onRequestDelete: () => {},
+        editingCategoryId: 'cat_1',
+      })
+    );
+    assert.match(editingHtml, /aria-label="Edit category: Core Infrastructure"[^>]*aria-busy="true"/);
+    assert.match(editingHtml, /aria-label="Edit category: Design Systems"[^>]*aria-busy="false"/);
+  });
+
+  it('renders EditCategoryModal prepopulated with current title, single Title field, Cancel option, and EN/FA translations', () => {
+    const { EditCategoryModal } = editCategoryModalModule;
+    const { TRANSLATIONS } = translationsModule;
+
+    const closedHtml = renderToStaticMarkup(
+      React.createElement(EditCategoryModal, {
+        category: null,
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.equal(closedHtml, '');
+
+    const openHtml = renderToStaticMarkup(
+      React.createElement(EditCategoryModal, {
+        category: { id: 'cat_42', title: 'Platform Engineering' },
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.match(openHtml, /role="dialog"/);
+    assert.match(openHtml, /aria-modal="true"/);
+    assert.match(openHtml, />Edit Category</);
+    assert.match(openHtml, />Title</);
+    assert.match(openHtml, /value="Platform Engineering"/);
+    assert.match(openHtml, />Cancel</);
+    assert.match(openHtml, />Save Changes</);
+
+    const inputMatches = openHtml.match(/<input\b/g) ?? [];
+    assert.equal(inputMatches.length, 1, 'Edit category modal must contain exactly one input field');
+    assert.equal(/<textarea\b/i.test(openHtml), false);
+    assert.equal(/<select\b/i.test(openHtml), false);
+    assert.equal(/type="color"/i.test(openHtml), false);
+    assert.equal(/\b(minLength|maxLength|pattern)=/i.test(openHtml), false);
+
+    assert.ok(TRANSLATIONS.en.categories.editAction);
+    assert.ok(TRANSLATIONS.fa.categories.editAction);
+    assert.ok(TRANSLATIONS.en.editCategoryModal.submit);
+    assert.ok(TRANSLATIONS.fa.editCategoryModal.submit);
+    assert.ok(TRANSLATIONS.en.editCategoryModal.notFoundError);
+    assert.ok(TRANSLATIONS.fa.editCategoryModal.notFoundError);
+    assert.ok(TRANSLATIONS.en.editCategoryModal.conflictError);
+    assert.ok(TRANSLATIONS.fa.editCategoryModal.conflictError);
+    assert.ok(TRANSLATIONS.en.states.categoryUpdatedPrefix);
+    assert.ok(TRANSLATIONS.fa.states.categoryUpdatedPrefix);
   });
 
   it('renders DeleteCategoryModal confirmation dialog safely with no input fields', () => {
@@ -998,9 +1307,12 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.match(dashboardPageSource, /SettingsSection/);
     assert.match(dashboardPageSource, /CategoriesSection/);
     assert.match(dashboardPageSource, /CreateCategoryModal/);
+    assert.match(dashboardPageSource, /EditCategoryModal/);
     assert.match(dashboardPageSource, /DeleteCategoryModal/);
     assert.match(dashboardPageSource, /getCategories/);
+    assert.match(dashboardPageSource, /updateCategory/);
     assert.match(dashboardPageSource, /removeCategory/);
+    assert.match(dashboardPageSource, /isUpdatingCategoryRef/);
     assert.match(dashboardPageSource, /isDeletingCategoryRef/);
     assert.match(dashboardPageSource, /handleRetryCategories/);
     assert.match(dashboardPageSource, /LOGIN_WELCOME_DURATION_MS/);
