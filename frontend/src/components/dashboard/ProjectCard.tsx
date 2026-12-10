@@ -25,13 +25,14 @@ export const ProjectCard = memo(function ProjectCard({ project }: ProjectCardPro
   const statusLabel = statusLabels[project.status] ?? project.status;
 
   return (
-    <article className="df-project-card">
+    <article className="df-project-card cr-surface cr-surface-interactive">
       <div className="df-project-card-header">
         <span className="df-project-category">
           <bdi>{project.category}</bdi>
         </span>
         <span className={`df-status-pill df-status-pill--${project.status}`}>
-          {statusLabel}
+          <span className="df-status-diamond" aria-hidden="true" />
+          <span>{statusLabel}</span>
         </span>
       </div>
 

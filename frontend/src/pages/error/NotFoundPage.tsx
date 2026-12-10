@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Home } from 'lucide-react';
+import { CrystalBackground } from '../../components/common/CrystalBackground';
+import { CrystalEmptyIllustration } from '../../components/common/CrystalGeometry';
 import { DevFlowLogo } from '../../components/common/DevFlowLogo';
 import { getLastValidRoute } from '../../utils/navigationHistory';
 import '../../styles/notFound.css';
@@ -70,10 +72,15 @@ export function NotFoundPage({
 
   return (
     <main className="df-notfound-page">
+      <CrystalBackground />
       <div className="df-notfound-container">
-        <section className="df-notfound-card" aria-labelledby="notfound-heading">
+        <section className="df-notfound-card cr-surface-focal" aria-labelledby="notfound-heading">
           <div className="df-notfound-logo">
             <DevFlowLogo to={homePath} size="lg" showSlash onClick={onReset} />
+          </div>
+
+          <div className="df-notfound-emblem">
+            <CrystalEmptyIllustration size={42} />
           </div>
 
           <span className="df-notfound-badge" role="status">
@@ -94,7 +101,7 @@ export function NotFoundPage({
           <p className="df-notfound-message">{displayMessage}</p>
 
           {displayPath && (
-            <div className="df-notfound-path" aria-label={`Requested path: ${displayPath}`}>
+            <div className="df-notfound-path cr-surface-recessed" aria-label={`Requested path: ${displayPath}`}>
               <span className="df-notfound-path-label">Path</span>
               <code className="df-notfound-path-value">{displayPath}</code>
             </div>
@@ -103,7 +110,7 @@ export function NotFoundPage({
           <div className="df-notfound-actions">
             <Link
               to={homePath}
-              className="df-notfound-btn df-notfound-btn--secondary"
+              className="df-notfound-btn df-notfound-btn--secondary cr-control"
               onClick={onReset}
             >
               <Home size={17} aria-hidden="true" />
@@ -112,7 +119,7 @@ export function NotFoundPage({
 
             <button
               type="button"
-              className="df-notfound-btn df-notfound-btn--primary"
+              className="df-notfound-btn df-notfound-btn--primary cr-btn-primary"
               onClick={handleGoBack}
             >
               <ArrowLeft size={17} aria-hidden="true" />

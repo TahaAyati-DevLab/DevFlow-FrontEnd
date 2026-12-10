@@ -150,8 +150,8 @@ const LocationWidget = memo(function LocationWidget({
   }
 
   return (
-    <div className="df-welcome-widget" data-testid="location-widget">
-      <span className="df-welcome-widget-icon" aria-hidden="true">
+    <div className="df-welcome-widget cr-surface-recessed" data-testid="location-widget">
+      <span className="df-welcome-widget-icon cr-facet-badge" aria-hidden="true">
         <MapPin size={15} />
       </span>
       <div className="df-welcome-widget-body">
@@ -170,7 +170,7 @@ const LocationWidget = memo(function LocationWidget({
 });
 
 /**
- * Informative Liquid Glass welcome overview card with personalized greeting,
+ * Minimal Crystal welcome overview card with personalized greeting,
  * local date/time, mandatory IP-based location widget, and workspace summary widgets.
  */
 export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
@@ -197,8 +197,12 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
         ? t.welcome.greetingAfternoon
         : t.welcome.greetingEvening;
 
-  const pendingTasks = useMemo(() => tasks.filter((task) => !task.completed), [tasks]);
-  const nextDeadline = pendingTasks[0];
+  const pendingTasks = useMemo(
+    () => tasks.filter((task) => !(task.completed ?? task.isCompleted)),
+    [tasks]
+  );
+  const nextDeadline =
+    pendingTasks.find((task) => Boolean(task.dueLabel?.trim())) ?? pendingTasks[0];
 
   const progressSummary = useMemo(() => {
     if (projects.length > 0) {
@@ -212,6 +216,7 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
       return {
         label: `${formatRatio(completed, total, language)} ${t.welcome.tasksCount}`,
         pctText: formatPercent(pct, language),
+        pctValue: pct,
       };
     }
 
@@ -220,12 +225,14 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
       return {
         label: formatPercent(clamped, language),
         pctText: formatPercent(clamped, language),
+        pctValue: clamped,
       };
     }
 
     return {
       label: '—',
       pctText: '',
+      pctValue: null,
     };
   }, [language, projects, stats?.completionRate, t.welcome.tasksCount]);
 
@@ -247,7 +254,7 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
     : t.welcome.greetingFallback;
 
   return (
-    <section className="df-welcome-card" aria-label={greetingLabel}>
+    <section className="df-welcome-card cr-surface-focal" aria-label={greetingLabel}>
       <div className="df-welcome-top">
         <div className="df-welcome-copy">
           <div className="df-welcome-heading-row">
@@ -272,24 +279,47 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
         </div>
 
         <div className="df-welcome-context">
-          <LiveDateTime />
+          <div className="df-welcome-context-meta">
+            <LiveDateTime />
 
-          {weatherLabel && (
-            <div className="df-welcome-meta-pills">
-              <span className="df-meta-pill">
-                <CloudSun size={13} aria-hidden="true" />
-                <bdi>{weatherLabel}</bdi>
-              </span>
-            </div>
-          )}
+            {weatherLabel && (
+              <div className="df-welcome-meta-pills">
+                <span className="df-meta-pill">
+                  <CloudSun size={13} aria-hidden="true" />
+                  <bdi>{weatherLabel}</bdi>
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="df-filter-pills cr-segment-track"
+            role="tablist"
+            aria-label={t.welcome.filterAriaLabel}
+          >
+            {statusFilters.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === filter.value}
+                className={`df-filter-pill${
+                  statusFilter === filter.value ? ' df-filter-pill--active' : ''
+                }`}
+                onClick={() => onStatusFilterChange(filter.value)}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="df-welcome-widgets">
         <LocationWidget backendLocation={location} />
 
-        <div className="df-welcome-widget">
-          <span className="df-welcome-widget-icon" aria-hidden="true">
+        <div className="df-welcome-widget cr-surface-recessed">
+          <span className="df-welcome-widget-icon cr-facet-badge" aria-hidden="true">
             <CheckSquare size={15} />
           </span>
           <div className="df-welcome-widget-body">
@@ -304,8 +334,8 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
           </div>
         </div>
 
-        <div className="df-welcome-widget">
-          <span className="df-welcome-widget-icon" aria-hidden="true">
+        <div className="df-welcome-widget cr-surface-recessed">
+          <span className="df-welcome-widget-icon cr-facet-badge" aria-hidden="true">
             <CalendarClock size={15} />
           </span>
           <div className="df-welcome-widget-body">
@@ -314,14 +344,20 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
               className="df-welcome-widget-value"
               title={
                 nextDeadline
-                  ? `${nextDeadline.title} · ${nextDeadline.dueLabel}`
+                  ? nextDeadline.dueLabel?.trim()
+                    ? `${nextDeadline.title} · ${nextDeadline.dueLabel}`
+                    : nextDeadline.title
                   : undefined
               }
             >
               {nextDeadline ? (
-                <>
-                  <bdi>{nextDeadline.title}</bdi> · <bdi>{nextDeadline.dueLabel}</bdi>
-                </>
+                nextDeadline.dueLabel?.trim() ? (
+                  <>
+                    <bdi>{nextDeadline.title}</bdi> · <bdi>{nextDeadline.dueLabel}</bdi>
+                  </>
+                ) : (
+                  <bdi>{nextDeadline.title}</bdi>
+                )
               ) : (
                 t.welcome.noDeadlines
               )}
@@ -329,8 +365,8 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
           </div>
         </div>
 
-        <div className="df-welcome-widget">
-          <span className="df-welcome-widget-icon" aria-hidden="true">
+        <div className="df-welcome-widget cr-surface-recessed">
+          <span className="df-welcome-widget-icon cr-facet-badge" aria-hidden="true">
             <TrendingUp size={15} />
           </span>
           <div className="df-welcome-widget-body">
@@ -341,11 +377,19 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
                 <span className="df-welcome-widget-pct">{progressSummary.pctText}</span>
               )}
             </div>
+            {progressSummary.pctValue !== null && (
+              <div className="df-welcome-mini-bar" aria-hidden="true">
+                <div
+                  className="df-welcome-mini-bar-fill"
+                  style={{ width: `${progressSummary.pctValue}%` }}
+                />
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="df-welcome-widget">
-          <span className="df-welcome-widget-icon" aria-hidden="true">
+        <div className="df-welcome-widget cr-surface-recessed">
+          <span className="df-welcome-widget-icon cr-facet-badge" aria-hidden="true">
             <Activity size={15} />
           </span>
           <div className="df-welcome-widget-body">
@@ -361,29 +405,6 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
               )}
             </span>
           </div>
-        </div>
-      </div>
-
-      <div className="df-welcome-footer">
-        <div
-          className="df-filter-pills"
-          role="tablist"
-          aria-label={t.welcome.filterAriaLabel}
-        >
-          {statusFilters.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === filter.value}
-              className={`df-filter-pill${
-                statusFilter === filter.value ? ' df-filter-pill--active' : ''
-              }`}
-              onClick={() => onStatusFilterChange(filter.value)}
-            >
-              {filter.label}
-            </button>
-          ))}
         </div>
       </div>
     </section>

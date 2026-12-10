@@ -60,13 +60,29 @@ export interface ProjectItem {
   branch: string;
 }
 
+export interface TaskChecklistDisplayItem {
+  id?: string;
+  _id?: string;
+  title?: string;
+  text?: string;
+  label?: string;
+  completed?: boolean;
+  isCompleted?: boolean;
+  done?: boolean;
+}
+
 export interface TaskItem {
   id: string;
+  _id?: string;
   title: string;
-  project: string;
-  priority: 'high' | 'medium' | 'low';
-  dueLabel: string;
-  completed: boolean;
+  description?: string;
+  checklist?: Array<string | TaskChecklistDisplayItem>;
+  project?: string;
+  priority?: 'high' | 'medium' | 'low';
+  dueLabel?: string;
+  completed?: boolean;
+  isCompleted?: boolean;
+  status?: string;
 }
 
 export interface ActivityItem {

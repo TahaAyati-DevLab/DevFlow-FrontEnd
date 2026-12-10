@@ -58,11 +58,21 @@ export const StatCards = memo(function StatCards({
   return (
     <section className="df-stats-grid" aria-label={t.stats.sectionLabel}>
       {stats.map(({ key, label, value, meta, tone, icon: Icon }) => (
-        <article key={key} className="df-stat-card">
+        <article
+          key={key}
+          className={`df-stat-card cr-surface cr-surface-interactive cr-top-rule${
+            tone === 'warning' ? ' df-stat-card--warning' : ''
+          }`}
+        >
           <div className="df-stat-top">
             <span className="df-stat-label">{label}</span>
-            <span className={`df-stat-icon df-stat-icon--${tone}`} aria-hidden="true">
-              <Icon size={16} />
+            <span
+              className={`df-stat-icon cr-facet-badge${
+                tone === 'warning' ? ' cr-facet-badge--warning df-stat-icon--warning' : ' df-stat-icon--accent'
+              }`}
+              aria-hidden="true"
+            >
+              <Icon size={15} />
             </span>
           </div>
           <div className="df-stat-bottom">

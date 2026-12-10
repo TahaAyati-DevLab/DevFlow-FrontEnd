@@ -201,7 +201,7 @@ export function RegisterPage() {
 
             <button
               type="submit"
-              className="auth-submit-btn"
+              className="auth-submit-btn cr-btn-primary"
               disabled={isLoading || !isStepOneFilled}
             >
               <span>{t.auth.continueBtn}</span>
@@ -241,7 +241,7 @@ export function RegisterPage() {
             <div className="auth-actions-row">
               <button
                 type="button"
-                className="auth-secondary-btn"
+                className="auth-secondary-btn cr-control"
                 onClick={handleBackStep}
                 disabled={isLoading}
               >
@@ -251,7 +251,7 @@ export function RegisterPage() {
 
               <button
                 type="submit"
-                className="auth-submit-btn"
+                className="auth-submit-btn cr-btn-primary"
                 disabled={isLoading || !isStepTwoFilled}
               >
                 {isLoading ? (

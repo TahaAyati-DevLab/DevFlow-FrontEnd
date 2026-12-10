@@ -1,8 +1,8 @@
-/* Shared DevFlow Logo Styles */
+/* DevFlow Minimal Crystal Logo Styles */
 .df-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.55rem;
   text-decoration: none;
   color: var(--df-text);
   flex-shrink: 0;
@@ -12,25 +12,66 @@
 }
 
 .df-logo:focus-visible {
-  outline: 2px solid var(--df-accent);
+  outline: 2px solid var(--df-blue-light);
   outline-offset: 3px;
-  border-radius: 10px;
+  border-radius: 5px;
 }
 
 .df-logo-mark {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: var(--df-info-bg);
-  border: 1px solid var(--df-info-border);
-  box-shadow: inset 0 1px 0 0 var(--lg-highlight);
+  background-color: var(--df-border-strong);
+  clip-path: polygon(
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px),
+    0 5px
+  );
   padding: 5px;
   overflow: hidden;
+  transition:
+    background-color 0.15s var(--cr-ease),
+    transform 0.14s var(--cr-ease);
+}
+
+.df-logo-mark::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  background-color: var(--df-surface-secondary);
+  background-image: linear-gradient(150deg, var(--df-blue-tint) 0%, var(--df-surface) 72%);
+  clip-path: polygon(
+    4.5px 0,
+    calc(100% - 4.5px) 0,
+    100% 4.5px,
+    100% calc(100% - 4.5px),
+    calc(100% - 4.5px) 100%,
+    4.5px 100%,
+    0 calc(100% - 4.5px),
+    0 4.5px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+a.df-logo:hover .df-logo-mark {
+  background-color: var(--df-blue-border);
+}
+
+a.df-logo:active .df-logo-mark {
+  transform: scale(0.96);
 }
 
 .df-logo-img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -46,7 +87,7 @@
 }
 
 .df-logo-accent {
-  color: var(--df-accent);
+  color: var(--df-blue-light);
   font-weight: 800;
   margin-inline-start: 1px;
 }
@@ -55,39 +96,46 @@
 .df-logo--sm .df-logo-mark {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
   padding: 4px;
 }
 
 .df-logo--sm .df-logo-text {
-  font-size: 1.125rem;
+  font-size: 1.075rem;
 }
 
 .df-logo--md .df-logo-mark {
   width: 32px;
   height: 32px;
-  border-radius: 9px;
-  padding: 4px;
-}
-
-.df-logo--md .df-logo-text {
-  font-size: 1.25rem;
-}
-
-.df-logo--lg .df-logo-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
   padding: 5px;
 }
 
+.df-logo--md .df-logo-text {
+  font-size: 1.2rem;
+}
+
+.df-logo--lg .df-logo-mark {
+  width: 38px;
+  height: 38px;
+  padding: 6px;
+}
+
 .df-logo--lg .df-logo-text {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
 }
 
 /* Collapse to icon-only on narrow screens when space is limited */
 @media (max-width: 480px) {
   .df-logo--responsive-icon .df-logo-text {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-logo-mark {
+    transition: none;
+  }
+
+  a.df-logo:active .df-logo-mark {
+    transform: none;
   }
 }

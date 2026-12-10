@@ -14,6 +14,7 @@ import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewC
 import { StatCards } from '../../components/dashboard/StatCards';
 import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
 import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
+import { CreateTaskModal } from '../../components/dashboard/CreateTaskModal';
 import { EditCategoryModal } from '../../components/dashboard/EditCategoryModal';
 import { DeleteCategoryModal } from '../../components/dashboard/DeleteCategoryModal';
 import { SettingsSection } from '../../components/dashboard/SettingsSection';
@@ -45,6 +46,11 @@ import {
 } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
 import {
+  createTask,
+  type CreatedTask,
+  type CreateTaskPayload,
+} from '../../services/taskService';
+import {
   LOGIN_WELCOME_DURATION_MS,
   clearTransientLoginMessage,
   readTransientLoginMessage,
@@ -68,6 +74,27 @@ interface ActionNotice {
   message: string;
 }
 
+function createdTaskToTaskItem(task: CreatedTask): TaskItem {
+  const fallbackId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `task_${crypto.randomUUID().slice(0, 8)}`
+      : `task_${Date.now().toString(36)}`;
+
+  return {
+    id: task.id?.trim() || fallbackId,
+    title: task.title,
+    description: task.description,
+    checklist: task.checklist,
+    completed: Boolean(task.completed),
+    ...(task.priority === 'high' ||
+    task.priority === 'medium' ||
+    task.priority === 'low'
+      ? { priority: task.priority }
+      : {}),
+    ...(task.status ? { status: task.status } : {}),
+  };
+}
+
 export function DashboardPage() {
   const { language, t } = usePreferences();
 
@@ -83,6 +110,8 @@ export function DashboardPage() {
     readTransientLoginMessage()
   );
 
+  const [tasks, setTasks] = useState<TaskItem[]>(EMPTY_TASKS);
+  const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -98,9 +127,11 @@ export function DashboardPage() {
   const [deletingCategoryId, setDeletingCategoryId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
+  const createTaskAbortRef = useRef<AbortController | null>(null);
   const createCategoryAbortRef = useRef<AbortController | null>(null);
   const updateCategoryAbortRef = useRef<AbortController | null>(null);
   const deleteCategoryAbortRef = useRef<AbortController | null>(null);
+  const isCreatingTaskRef = useRef(false);
   const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
   const latestCategoriesRequestIdRef = useRef(0);
@@ -175,12 +206,14 @@ export function DashboardPage() {
       .then((data) => {
         if (controller.signal.aborted) return;
         setDashboardData(data);
+        setTasks(data.tasks);
         setErrorMessage(null);
       })
       .catch((error: unknown) => {
         if (axios.isCancel(error) || controller.signal.aborted) return;
 
         setDashboardData(null);
+        setTasks(EMPTY_TASKS);
         const parsed = parseBackendError(error);
         if (parsed.hasServerMessage && parsed.message) {
           setErrorMessage(parsed.message);
@@ -245,6 +278,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     return () => {
+      createTaskAbortRef.current?.abort();
       createCategoryAbortRef.current?.abort();
       updateCategoryAbortRef.current?.abort();
       deleteCategoryAbortRef.current?.abort();
@@ -312,9 +346,51 @@ export function DashboardPage() {
     showTransientActionNotice(t.states.projectCreateUnavailable);
   }, [showTransientActionNotice, t.states.projectCreateUnavailable]);
 
-  const handleSelectNewTask = useCallback(() => {
-    showTransientActionNotice(t.states.taskCreateUnavailable);
-  }, [showTransientActionNotice, t.states.taskCreateUnavailable]);
+  const handleOpenCreateTask = useCallback(() => {
+    setIsCreateTaskOpen(true);
+  }, []);
+
+  const handleCloseCreateTask = useCallback(() => {
+    if (isCreatingTaskRef.current) return;
+    setIsCreateTaskOpen(false);
+  }, []);
+
+  const handleCreateTask = useCallback(
+    async (payload: CreateTaskPayload) => {
+      if (isCreatingTaskRef.current) return;
+
+      isCreatingTaskRef.current = true;
+      createTaskAbortRef.current?.abort();
+      const controller = new AbortController();
+      createTaskAbortRef.current = controller;
+
+      try {
+        const result = await createTask(payload, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const createdItem = createdTaskToTaskItem(result.task);
+        setTasks((prev) => [
+          createdItem,
+          ...prev.filter((item) => item.id !== createdItem.id),
+        ]);
+
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.taskCreatedPrefix}${result.task.title}${t.states.taskCreatedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+      } finally {
+        isCreatingTaskRef.current = false;
+        if (createTaskAbortRef.current === controller) {
+          createTaskAbortRef.current = null;
+        }
+      }
+    },
+    [
+      showTransientActionNotice,
+      t.states.taskCreatedPrefix,
+      t.states.taskCreatedSuffix,
+    ]
+  );
 
   const syncCategoriesFromBackend = useCallback(async (signal: AbortSignal) => {
     const refreshRequestId = ++latestCategoriesRequestIdRef.current;
@@ -495,7 +571,6 @@ export function DashboardPage() {
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const projects = dashboardData?.projects ?? EMPTY_PROJECTS;
-  const tasks = dashboardData?.tasks ?? EMPTY_TASKS;
   const activities = dashboardData?.activities ?? EMPTY_ACTIVITIES;
   const weeklyThroughput = dashboardData?.weeklyThroughput ?? EMPTY_THROUGHPUT;
   const teamMembers = dashboardData?.teamMembers ?? EMPTY_TEAM_MEMBERS;
@@ -526,6 +601,7 @@ export function DashboardPage() {
     return tasks.filter(
       (task) =>
         task.title?.toLowerCase().includes(normalizedQuery) ||
+        task.description?.toLowerCase().includes(normalizedQuery) ||
         task.project?.toLowerCase().includes(normalizedQuery)
     );
   }, [normalizedQuery, tasks]);
@@ -606,13 +682,14 @@ export function DashboardPage() {
       onSearchChange={setSearchQuery}
       onNewProject={handleSelectNewProject}
       onNewCategory={handleOpenCreateCategory}
-      onNewTask={handleSelectNewTask}
+      onNewTask={handleOpenCreateTask}
+      activities={activities}
       user={user}
     >
       <div className="df-dashboard">
         {actionNotice && (
           <div
-            className={`df-status-banner df-status-banner--${actionNotice.tone}`}
+            className={`df-status-banner cr-surface-elevated df-status-banner--${actionNotice.tone}`}
             role={actionNotice.tone === 'error' ? 'alert' : 'status'}
             aria-live={actionNotice.tone === 'error' ? 'assertive' : 'polite'}
           >
@@ -639,7 +716,7 @@ export function DashboardPage() {
 
         {isLoading && (
           <section
-            className="df-card df-state-card"
+            className="df-card cr-surface df-state-card"
             role="status"
             aria-live="polite"
             aria-busy="true"
@@ -651,8 +728,11 @@ export function DashboardPage() {
         )}
 
         {!isLoading && errorMessage && (
-          <section className="df-card df-state-card df-state-card--error" role="alert">
-            <span className="df-state-icon df-state-icon--error" aria-hidden="true">
+          <section className="df-card cr-surface df-state-card df-state-card--error" role="alert">
+            <span
+              className="df-state-icon cr-facet-badge cr-facet-badge--danger df-state-icon--error"
+              aria-hidden="true"
+            >
               <AlertCircle size={24} />
             </span>
             <h2 className="df-state-title">{t.states.errorTitle}</h2>
@@ -660,13 +740,13 @@ export function DashboardPage() {
             <div className="df-state-actions">
               <button
                 type="button"
-                className="df-state-btn df-state-btn--primary"
+                className="df-state-btn df-state-btn--primary cr-btn-primary"
                 onClick={handleRetry}
               >
                 <RefreshCw size={15} aria-hidden="true" />
                 <span>{t.states.retry}</span>
               </button>
-              <Link to="/login" className="df-state-btn df-state-btn--secondary">
+              <Link to="/login" className="df-state-btn df-state-btn--secondary cr-control">
                 <span>{t.states.backToSignIn}</span>
               </Link>
             </div>
@@ -677,7 +757,7 @@ export function DashboardPage() {
           <>
             {welcomeNotice && !actionNotice && (
               <div
-                className="df-status-banner df-status-banner--welcome"
+                className="df-status-banner cr-surface-elevated df-status-banner--welcome"
                 role="status"
                 aria-live="polite"
               >
@@ -718,21 +798,6 @@ export function DashboardPage() {
                   teamVelocity={dashboardData.stats?.teamVelocity}
                 />
 
-                <CategoriesSection
-                  categories={filteredCategories}
-                  isLoading={isCategoriesLoading}
-                  errorMessage={categoriesError}
-                  onRetry={handleRetryCategories}
-                  onRequestEdit={handleRequestEditCategory}
-                  onRequestDelete={handleRequestDeleteCategory}
-                  editingCategoryId={editingCategoryId}
-                  deletingCategoryId={deletingCategoryId}
-                  emptyMessage={emptyCategoriesMessage}
-                  emptyHint={emptyCategoriesHint}
-                  onViewAll={handleViewAllCategories}
-                  layout="overview"
-                />
-
                 <div className="df-dashboard-grid">
                   <div className="df-dashboard-primary">
                     <section aria-labelledby="projects-heading">
@@ -762,11 +827,28 @@ export function DashboardPage() {
                       )}
                     </section>
 
-                    <TaskThroughputCard data={weeklyThroughput} />
+                    <CategoriesSection
+                      categories={filteredCategories}
+                      isLoading={isCategoriesLoading}
+                      errorMessage={categoriesError}
+                      onRetry={handleRetryCategories}
+                      onRequestEdit={handleRequestEditCategory}
+                      onRequestDelete={handleRequestDeleteCategory}
+                      editingCategoryId={editingCategoryId}
+                      deletingCategoryId={deletingCategoryId}
+                      emptyMessage={emptyCategoriesMessage}
+                      emptyHint={emptyCategoriesHint}
+                      onViewAll={handleViewAllCategories}
+                      layout="overview"
+                    />
                   </div>
 
                   <div className="df-dashboard-secondary">
-                    <UpcomingTasksCard tasks={filteredTasks} />
+                    <UpcomingTasksCard
+                      tasks={filteredTasks}
+                      onCreateTask={handleOpenCreateTask}
+                    />
+                    <TaskThroughputCard data={weeklyThroughput} />
                     <RecentActivityCard activities={activities} />
                   </div>
                 </div>
@@ -781,7 +863,7 @@ export function DashboardPage() {
                   </h2>
 
                   <div
-                    className="df-filter-pills"
+                    className="df-filter-pills cr-segment-track"
                     role="tablist"
                     aria-label={t.welcome.filterAriaLabel}
                   >
@@ -835,13 +917,11 @@ export function DashboardPage() {
             {activeSection === 'tasks' && (
               <div className="df-dashboard-grid">
                 <div className="df-dashboard-primary">
-                  {filteredTasks.length > 0 ? (
-                    <UpcomingTasksCard tasks={filteredTasks} />
-                  ) : (
-                    <div className="df-empty-state">
-                      <p>{emptyTasksMessage}</p>
-                    </div>
-                  )}
+                  <UpcomingTasksCard
+                    tasks={filteredTasks}
+                    emptyMessage={emptyTasksMessage}
+                    onCreateTask={handleOpenCreateTask}
+                  />
                 </div>
                 <div className="df-dashboard-secondary">
                   <TaskThroughputCard data={weeklyThroughput} />
@@ -850,7 +930,7 @@ export function DashboardPage() {
             )}
 
             {activeSection === 'team' && (
-              <section className="df-card" aria-labelledby="team-heading">
+              <section className="df-card cr-surface" aria-labelledby="team-heading">
                 <div className="df-card-header">
                   <div>
                     <h2 id="team-heading" className="df-card-title">
@@ -862,9 +942,9 @@ export function DashboardPage() {
                 {filteredTeamMembers.length > 0 ? (
                   <div className="df-team-list">
                     {filteredTeamMembers.map((member) => (
-                      <div key={member.id} className="df-team-row">
+                      <div key={member.id} className="df-team-row cr-surface-recessed">
                         <div className="df-team-member-info">
-                          <span className="df-team-avatar" aria-hidden="true" dir="ltr">
+                          <span className="df-team-avatar cr-facet-badge" aria-hidden="true" dir="ltr">
                             {member.name ? getInitials(member.name) : 'DF'}
                           </span>
                           <div>
@@ -900,6 +980,12 @@ export function DashboardPage() {
           </>
         )}
       </div>
+
+      <CreateTaskModal
+        isOpen={isCreateTaskOpen}
+        onClose={handleCloseCreateTask}
+        onSubmit={handleCreateTask}
+      />
 
       <CreateCategoryModal
         isOpen={isCreateCategoryOpen}

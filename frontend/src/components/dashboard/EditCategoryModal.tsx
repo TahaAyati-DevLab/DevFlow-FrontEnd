@@ -17,7 +17,7 @@ export interface EditCategoryModalProps {
 const EDIT_CATEGORY_ICON = <Pencil size={16} />;
 
 /**
- * Liquid Glass modal dialog for editing an existing category's Title.
+ * Minimal Crystal modal dialog for editing an existing category's Title.
  */
 export function EditCategoryModal({
   category,

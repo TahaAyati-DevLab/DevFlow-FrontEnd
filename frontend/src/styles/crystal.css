@@ -1,0 +1,248 @@
+/* Minimal Crystal Design System — Solid Geometric Material Primitives
+ * Zero transparency blur, zero glassmorphism, zero neon outer glows.
+ * Focuses on solid planar surfaces, crisp edges, and restrained 45-degree crystal chamfers.
+ */
+
+/* Primary Solid Crystal Card Surface */
+.cr-surface {
+  position: relative;
+  border: 1px solid var(--df-border);
+  border-radius: 6px;
+  background-color: var(--df-surface);
+  background-image: var(--cr-surface-plane);
+  box-shadow: var(--cr-shadow-surface);
+  transition:
+    border-color 0.16s var(--cr-ease),
+    box-shadow 0.16s var(--cr-ease);
+}
+
+/* Interactive Solid Card Surface */
+.cr-surface-interactive {
+  transition:
+    border-color 0.16s var(--cr-ease),
+    box-shadow 0.16s var(--cr-ease),
+    background-image 0.16s var(--cr-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cr-surface-interactive:hover {
+    border-color: var(--df-border-strong);
+    background-image: var(--cr-surface-plane-hover);
+    box-shadow: var(--cr-shadow-surface-hover);
+  }
+}
+
+/* Recessed Nested Geometric Surface */
+.cr-surface-recessed {
+  background-color: var(--df-surface-recessed);
+  border: 1px solid var(--df-border-subtle);
+  border-radius: 5px;
+}
+
+/* Elevated Solid Surface (Modals, Dropdowns, Status Banners) */
+.cr-surface-elevated {
+  position: relative;
+  border: 1px solid var(--df-border-strong);
+  border-radius: 6px;
+  background-color: var(--df-surface-elevated);
+  background-image: var(--cr-surface-elevated-plane);
+  box-shadow: var(--cr-shadow-elevated);
+}
+
+/* Focal Crystal Panel with Chamfered Accent & Blue Structural Top Spine (Auth, 404, Welcome) */
+.cr-surface-focal {
+  position: relative;
+  border: 1px solid var(--df-border-strong);
+  border-radius: 6px;
+  background-color: var(--df-surface);
+  background-image: var(--cr-surface-plane);
+  box-shadow: var(--cr-shadow-elevated);
+  overflow: hidden;
+}
+
+.cr-surface-focal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: 96px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--df-blue) 0%, var(--df-blue-light) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+[dir='rtl'] .cr-surface-focal::before {
+  background: linear-gradient(270deg, var(--df-blue) 0%, var(--df-blue-light) 100%);
+}
+
+/* Faceted Octagonal Icon Frame (45-degree Chamfered Mineral Badge) */
+.cr-facet-badge {
+  position: relative;
+  background-color: var(--df-blue-border);
+  clip-path: polygon(
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px),
+    0 5px
+  );
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cr-facet-badge::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  background-color: var(--df-surface-secondary);
+  background-image: linear-gradient(155deg, var(--df-blue-tint) 0%, transparent 100%);
+  clip-path: polygon(
+    4.5px 0,
+    calc(100% - 4.5px) 0,
+    100% 4.5px,
+    100% calc(100% - 4.5px),
+    calc(100% - 4.5px) 100%,
+    4.5px 100%,
+    0 calc(100% - 4.5px),
+    0 4.5px
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.cr-facet-badge > * {
+  position: relative;
+  z-index: 1;
+}
+
+.cr-facet-badge--warning {
+  background-color: var(--df-warning-border);
+}
+
+.cr-facet-badge--warning::before {
+  background-image: linear-gradient(155deg, var(--df-warning-bg) 0%, transparent 100%);
+}
+
+.cr-facet-badge--danger {
+  background-color: var(--df-error-border);
+}
+
+.cr-facet-badge--danger::before {
+  background-image: linear-gradient(155deg, var(--df-error-bg) 0%, transparent 100%);
+}
+
+/* Neutral Secondary Interactive Control */
+.cr-control {
+  background-color: var(--cr-control-bg);
+  border: 1px solid var(--df-border-strong);
+  border-radius: 5px;
+  box-shadow: var(--cr-shadow-control);
+  transition:
+    background-color 0.15s var(--cr-ease),
+    border-color 0.15s var(--cr-ease),
+    color 0.15s var(--cr-ease),
+    transform 0.12s var(--cr-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cr-control:hover:where(:not(:disabled)) {
+    background-color: var(--cr-control-bg-hover);
+    border-color: var(--df-border-strong);
+    color: var(--df-text);
+  }
+}
+
+.cr-control:active:where(:not(:disabled)) {
+  transform: scale(0.975);
+}
+
+/* Bold Blue Primary Action Button (#075BFF -> #176BFF) */
+.cr-btn-primary {
+  border: 1px solid var(--df-blue);
+  border-radius: 5px;
+  background-color: var(--df-blue);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
+  color: var(--cr-on-blue-text);
+  transition:
+    background-color 0.15s var(--cr-ease),
+    border-color 0.15s var(--cr-ease),
+    transform 0.12s var(--cr-ease),
+    opacity 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cr-btn-primary:hover:where(:not(:disabled)) {
+    border-color: var(--df-blue-light);
+    background-color: var(--df-blue-electric);
+  }
+}
+
+.cr-btn-primary:active:where(:not(:disabled)) {
+  transform: scale(0.985);
+}
+
+/* Solid Dark Architectural Input Well */
+.cr-input {
+  background-color: var(--cr-input-bg);
+  border: 1px solid var(--df-border-strong);
+  border-radius: 5px;
+  transition:
+    border-color 0.15s var(--cr-ease),
+    background-color 0.15s var(--cr-ease),
+    box-shadow 0.15s var(--cr-ease);
+}
+
+.cr-input:hover:where(:not(:disabled):not(:focus)) {
+  border-color: var(--df-text-muted);
+  background-color: var(--cr-input-bg-hover);
+}
+
+.cr-input:focus {
+  border-color: var(--df-blue);
+  background-color: var(--cr-input-bg-focus);
+  box-shadow: 0 0 0 2px var(--df-blue-focus);
+}
+
+/* Segmented Geometric Filter Track */
+.cr-segment-track {
+  background-color: var(--df-surface-recessed);
+  border: 1px solid var(--df-border);
+  border-radius: 5px;
+}
+
+/* Architectural Top-Accent Line Helper */
+.cr-top-rule {
+  position: relative;
+}
+
+.cr-top-rule::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  inset-inline-start: 14px;
+  width: 36px;
+  height: 2px;
+  background-color: var(--df-blue);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-surface,
+  .cr-surface-interactive,
+  .cr-control,
+  .cr-btn-primary,
+  .cr-input {
+    transition: none;
+  }
+
+  .cr-control:active:where(:not(:disabled)),
+  .cr-btn-primary:active:where(:not(:disabled)) {
+    transform: none;
+  }
+}

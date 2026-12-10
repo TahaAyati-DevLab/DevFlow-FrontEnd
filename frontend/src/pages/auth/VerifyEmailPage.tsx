@@ -258,7 +258,7 @@ export function VerifyEmailPage() {
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         {routeEmail ? (
           <div className="auth-field">
-            <div className="auth-email-badge" aria-label={`Verification email: ${routeEmail}`}>
+            <div className="auth-email-badge cr-surface-recessed" aria-label={`Verification email: ${routeEmail}`}>
               <Mail size={15} aria-hidden="true" />
               <span>{routeEmail}</span>
             </div>
@@ -313,7 +313,7 @@ export function VerifyEmailPage() {
                 onPaste={(e) => handlePaste(index, e)}
                 disabled={isLoading}
                 aria-invalid={Boolean(fieldErrors.code)}
-                className={`auth-otp-input${fieldErrors.code ? ' auth-otp-input--error' : ''}`}
+                className={`auth-otp-input cr-input${fieldErrors.code ? ' auth-otp-input--error' : ''}`}
               />
             ))}
           </div>
@@ -327,7 +327,7 @@ export function VerifyEmailPage() {
 
         <button
           type="submit"
-          className="auth-submit-btn"
+          className="auth-submit-btn cr-btn-primary"
           disabled={isLoading || !isFormFilled}
         >
           {isLoading ? (

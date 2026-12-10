@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/dashboardFlow.test.mjs tests/categoryDashboard.test.mjs"
+    "test": "node --test tests/dashboardFlow.test.mjs tests/categoryDashboard.test.mjs tests/taskService.test.mjs tests/createTaskFlow.test.mjs tests/crystalDesign.test.mjs"
   },
   "dependencies": {
     "axios": "^1.21.1",

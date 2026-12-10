@@ -33,7 +33,7 @@ export interface CategoryTitleModalProps {
 }
 
 /**
- * Reusable Liquid Glass modal dialog with a single Title input field for category creation and editing.
+ * Reusable Minimal Crystal modal dialog with a single Title input field for category creation and editing.
  */
 export function CategoryTitleModal({
   initialTitle = '',
@@ -153,14 +153,14 @@ export function CategoryTitleModal({
     >
       <div
         ref={dialogRef}
-        className="df-modal"
+        className="df-modal cr-surface-elevated"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
       >
         <div className="df-modal-header">
           <div className="df-modal-title-wrap">
-            <span className="df-modal-icon-badge" aria-hidden="true">
+            <span className="df-modal-icon-badge cr-facet-badge" aria-hidden="true">
               {icon}
             </span>
             <h2 id={titleId} className="df-modal-title">
@@ -189,7 +189,7 @@ export function CategoryTitleModal({
               id={inputId}
               name="title"
               type="text"
-              className={`df-modal-input${errorMessage ? ' df-modal-input--error' : ''}`}
+              className={`df-modal-input cr-input${errorMessage ? ' df-modal-input--error' : ''}`}
               value={title}
               onChange={handleTitleChange}
               placeholder={placeholder}
@@ -210,7 +210,7 @@ export function CategoryTitleModal({
           <div className="df-modal-actions">
             <button
               type="button"
-              className="df-modal-cancel"
+              className="df-modal-cancel cr-control"
               onClick={handleCancel}
               disabled={isSubmitting}
             >
@@ -218,7 +218,7 @@ export function CategoryTitleModal({
             </button>
             <button
               type="submit"
-              className="df-modal-submit"
+              className="df-modal-submit cr-btn-primary"
               disabled={isSubmitDisabled}
               aria-busy={isSubmitting}
             >

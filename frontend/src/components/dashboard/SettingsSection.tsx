@@ -18,7 +18,7 @@ export const SettingsSection = memo(function SettingsSection({
 
   return (
     <div className="df-settings-stack">
-      <section className="df-card" aria-labelledby="preferences-heading">
+      <section className="df-card cr-surface" aria-labelledby="preferences-heading">
         <div className="df-card-header">
           <div>
             <h2 id="preferences-heading" className="df-card-title">
@@ -29,7 +29,7 @@ export const SettingsSection = memo(function SettingsSection({
         </div>
 
         <div className="df-preferences-grid">
-          <div className="df-preference-block">
+          <div className="df-preference-block cr-surface-recessed">
             <span id="theme-group-label" className="df-preference-label">
               {t.settings.themeLabel}
             </span>
@@ -42,7 +42,7 @@ export const SettingsSection = memo(function SettingsSection({
                 type="button"
                 role="radio"
                 aria-checked={theme === 'dark'}
-                className={`df-pref-btn${theme === 'dark' ? ' df-pref-btn--active' : ''}`}
+                className={`df-pref-btn cr-control${theme === 'dark' ? ' df-pref-btn--active' : ''}`}
                 onClick={() => setTheme('dark')}
               >
                 <Moon size={15} aria-hidden="true" />
@@ -53,7 +53,7 @@ export const SettingsSection = memo(function SettingsSection({
                 type="button"
                 role="radio"
                 aria-checked={theme === 'light'}
-                className={`df-pref-btn${theme === 'light' ? ' df-pref-btn--active' : ''}`}
+                className={`df-pref-btn cr-control${theme === 'light' ? ' df-pref-btn--active' : ''}`}
                 onClick={() => setTheme('light')}
               >
                 <Sun size={15} aria-hidden="true" />
@@ -62,7 +62,7 @@ export const SettingsSection = memo(function SettingsSection({
             </div>
           </div>
 
-          <div className="df-preference-block">
+          <div className="df-preference-block cr-surface-recessed">
             <span id="language-group-label" className="df-preference-label">
               {t.settings.languageLabel}
             </span>
@@ -75,7 +75,7 @@ export const SettingsSection = memo(function SettingsSection({
                 type="button"
                 role="radio"
                 aria-checked={language === 'en'}
-                className={`df-pref-btn${language === 'en' ? ' df-pref-btn--active' : ''}`}
+                className={`df-pref-btn cr-control${language === 'en' ? ' df-pref-btn--active' : ''}`}
                 onClick={() => setLanguage('en')}
               >
                 <Globe size={15} aria-hidden="true" />
@@ -86,7 +86,7 @@ export const SettingsSection = memo(function SettingsSection({
                 type="button"
                 role="radio"
                 aria-checked={language === 'fa'}
-                className={`df-pref-btn${language === 'fa' ? ' df-pref-btn--active' : ''}`}
+                className={`df-pref-btn cr-control${language === 'fa' ? ' df-pref-btn--active' : ''}`}
                 onClick={() => setLanguage('fa')}
               >
                 <Globe size={15} aria-hidden="true" />
@@ -97,7 +97,7 @@ export const SettingsSection = memo(function SettingsSection({
         </div>
       </section>
 
-      <section className="df-card" aria-labelledby="settings-heading">
+      <section className="df-card cr-surface" aria-labelledby="settings-heading">
         <div className="df-card-header">
           <div>
             <h2 id="settings-heading" className="df-card-title">
@@ -110,7 +110,7 @@ export const SettingsSection = memo(function SettingsSection({
         {user && (user.id || user.name || user.username || user.email) ? (
           <dl className="df-settings-grid">
             {user.id && (
-              <div className="df-settings-item">
+              <div className="df-settings-item cr-surface-recessed">
                 <dt>{t.settings.userId}</dt>
                 <dd>
                   <bdi dir="ltr">{user.id}</bdi>
@@ -118,7 +118,7 @@ export const SettingsSection = memo(function SettingsSection({
               </div>
             )}
             {user.name && (
-              <div className="df-settings-item">
+              <div className="df-settings-item cr-surface-recessed">
                 <dt>{t.settings.fullName}</dt>
                 <dd>
                   <bdi>{user.name}</bdi>
@@ -126,7 +126,7 @@ export const SettingsSection = memo(function SettingsSection({
               </div>
             )}
             {user.username && (
-              <div className="df-settings-item">
+              <div className="df-settings-item cr-surface-recessed">
                 <dt>{t.settings.username}</dt>
                 <dd>
                   <bdi dir="ltr">@{user.username}</bdi>
@@ -134,7 +134,7 @@ export const SettingsSection = memo(function SettingsSection({
               </div>
             )}
             {user.email && (
-              <div className="df-settings-item">
+              <div className="df-settings-item cr-surface-recessed">
                 <dt>{t.settings.emailAddress}</dt>
                 <dd>
                   <bdi dir="ltr">{user.email}</bdi>

@@ -113,7 +113,7 @@ function DeleteCategoryDialog({
     >
       <div
         ref={dialogRef}
-        className="df-modal"
+        className="df-modal cr-surface-elevated df-modal--danger"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -122,7 +122,7 @@ function DeleteCategoryDialog({
         <div className="df-modal-header">
           <div className="df-modal-title-wrap">
             <span
-              className="df-modal-icon-badge df-modal-icon-badge--danger"
+              className="df-modal-icon-badge cr-facet-badge cr-facet-badge--danger df-modal-icon-badge--danger"
               aria-hidden="true"
             >
               <AlertTriangle size={16} />
@@ -163,7 +163,7 @@ function DeleteCategoryDialog({
             <button
               ref={cancelButtonRef}
               type="button"
-              className="df-modal-cancel"
+              className="df-modal-cancel cr-control"
               onClick={handleCancel}
               disabled={isDeleting}
             >
@@ -171,7 +171,7 @@ function DeleteCategoryDialog({
             </button>
             <button
               type="button"
-              className="df-modal-submit df-modal-submit--danger"
+              className="df-modal-submit cr-btn-primary df-modal-submit--danger"
               onClick={handleConfirm}
               disabled={isDeleting}
               aria-busy={isDeleting}
@@ -193,7 +193,7 @@ function DeleteCategoryDialog({
 }
 
 /**
- * Liquid Glass confirmation dialog for permanently removing a category via the backend API.
+ * Minimal Crystal confirmation dialog for permanently removing a category via the backend API.
  */
 export function DeleteCategoryModal({
   category,

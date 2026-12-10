@@ -14,7 +14,7 @@ export const TaskThroughputCard = memo(function TaskThroughputCard({
   const maxVal = data.length > 0 ? Math.max(...data.map((d) => d.planned), 1) : 1;
 
   return (
-    <section className="df-card" aria-labelledby="throughput-heading">
+    <section className="df-card cr-surface" aria-labelledby="throughput-heading">
       <div className="df-card-header">
         <div>
           <h2 id="throughput-heading" className="df-card-title">

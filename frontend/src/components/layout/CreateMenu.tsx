@@ -223,7 +223,7 @@ export const CreateMenu = memo(function CreateMenu({
       <button
         ref={triggerRef}
         type="button"
-        className={`df-create-trigger${isOpen ? ' df-create-trigger--open' : ''}`}
+        className={`df-create-trigger cr-control${isOpen ? ' df-create-trigger--open' : ''}`}
         onClick={handleToggle}
         aria-label={t.navbar.createTooltip}
         title={t.navbar.createTooltip}
@@ -240,7 +240,7 @@ export const CreateMenu = memo(function CreateMenu({
           id={menuId}
           role="menu"
           aria-label={t.navbar.createOptionsLabel}
-          className={`df-create-dropdown${isVisible ? ' df-create-dropdown--open' : ''}`}
+          className={`df-create-dropdown cr-surface-elevated${isVisible ? ' df-create-dropdown--open' : ''}`}
           data-state={isVisible ? 'open' : 'closed'}
           style={
             offsetX !== 0
@@ -258,8 +258,8 @@ export const CreateMenu = memo(function CreateMenu({
             className="df-create-item"
             onClick={handleSelectNewProject}
           >
-            <span className="df-create-item-icon" aria-hidden="true">
-              <FolderPlus size={16} />
+            <span className="df-create-item-icon cr-facet-badge" aria-hidden="true">
+              <FolderPlus size={15} />
             </span>
             <span className="df-create-item-label">{t.navbar.newProject}</span>
           </button>
@@ -273,8 +273,8 @@ export const CreateMenu = memo(function CreateMenu({
             className="df-create-item"
             onClick={handleSelectNewCategory}
           >
-            <span className="df-create-item-icon" aria-hidden="true">
-              <Layers size={16} />
+            <span className="df-create-item-icon cr-facet-badge" aria-hidden="true">
+              <Layers size={15} />
             </span>
             <span className="df-create-item-label">{t.navbar.newCategory}</span>
           </button>
@@ -288,8 +288,8 @@ export const CreateMenu = memo(function CreateMenu({
             className="df-create-item"
             onClick={handleSelectNewTask}
           >
-            <span className="df-create-item-icon" aria-hidden="true">
-              <ListPlus size={16} />
+            <span className="df-create-item-icon cr-facet-badge" aria-hidden="true">
+              <ListPlus size={15} />
             </span>
             <span className="df-create-item-label">{t.navbar.newTask}</span>
           </button>

@@ -1,67 +1,201 @@
 import { memo } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
-import type { TaskItem } from '../../types/dashboard';
-import { toLocalizedDigits } from '../../utils/formatLocale';
+import type { TaskChecklistDisplayItem, TaskItem } from '../../types/dashboard';
+import { formatRatio, toLocalizedDigits } from '../../utils/formatLocale';
 
-interface UpcomingTasksCardProps {
+export interface UpcomingTasksCardProps {
   tasks: TaskItem[];
   onToggleTask?: (taskId: string) => void;
+  onCreateTask?: () => void;
+  emptyMessage?: string;
+}
+
+interface NormalizedChecklistDisplay {
+  id?: string;
+  title: string;
+  isCompleted: boolean;
+}
+
+function normalizeDisplayChecklist(
+  checklist?: Array<string | TaskChecklistDisplayItem>
+): NormalizedChecklistDisplay[] {
+  if (!Array.isArray(checklist)) return [];
+
+  const normalized: NormalizedChecklistDisplay[] = [];
+  for (const item of checklist) {
+    if (typeof item === 'string') {
+      const title = item.trim();
+      if (title) {
+        normalized.push({ title, isCompleted: false });
+      }
+      continue;
+    }
+
+    if (!item || typeof item !== 'object') continue;
+    const rawTitle = item.title ?? item.text ?? item.label;
+    const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
+    if (!title) continue;
+
+    const isCompleted = Boolean(
+      item.isCompleted ?? item.completed ?? item.done
+    );
+    const id =
+      typeof item.id === 'string'
+        ? item.id
+        : typeof item._id === 'string'
+          ? item._id
+          : undefined;
+
+    normalized.push({ id, title, isCompleted });
+  }
+
+  return normalized;
 }
 
 export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   tasks,
   onToggleTask,
+  onCreateTask,
+  emptyMessage,
 }: UpcomingTasksCardProps) {
   const { language, t } = usePreferences();
+  const resolvedEmptyMessage = emptyMessage ?? t.tasksCard.empty;
 
   return (
-    <section className="df-card" aria-labelledby="upcoming-tasks-heading">
+    <section className="df-card cr-surface" aria-labelledby="upcoming-tasks-heading">
       <div className="df-card-header">
         <div>
           <h2 id="upcoming-tasks-heading" className="df-card-title">
             {t.tasksCard.heading}
           </h2>
         </div>
+
+        {onCreateTask && (
+          <button
+            type="button"
+            className="df-text-link-btn df-create-task-btn"
+            onClick={onCreateTask}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>{t.tasksCard.createAction}</span>
+          </button>
+        )}
       </div>
 
       {tasks.length > 0 ? (
         <ul className="df-task-list">
-          {tasks.map((task) => (
-            <li key={task.id} className="df-task-row">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={task.completed}
-                className={`df-task-checkbox${task.completed ? ' df-task-checkbox--checked' : ''}`}
-                onClick={() => onToggleTask?.(task.id)}
-                disabled={!onToggleTask}
-                aria-label={`Mark "${task.title}" as ${task.completed ? 'incomplete' : 'complete'}`}
-              >
-                {task.completed && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-              </button>
+          {tasks.map((task, index) => {
+            const taskId = task.id || task._id || `task-${index}`;
+            const isCompleted = Boolean(task.completed ?? task.isCompleted);
+            const description =
+              typeof task.description === 'string' ? task.description.trim() : '';
+            const checklistItems = normalizeDisplayChecklist(task.checklist);
+            const completedChecklistCount = checklistItems.filter(
+              (item) => item.isCompleted
+            ).length;
+            const metaParts = [
+              typeof task.project === 'string' ? task.project.trim() : '',
+              typeof task.dueLabel === 'string' && task.dueLabel.trim()
+                ? toLocalizedDigits(task.dueLabel.trim(), language)
+                : '',
+            ].filter(Boolean);
+            const hasPriority =
+              task.priority === 'high' ||
+              task.priority === 'medium' ||
+              task.priority === 'low';
 
-              <div className="df-task-content">
-                <span
-                  className={`df-task-title${task.completed ? ' df-task-title--done' : ''}`}
+            return (
+              <li key={taskId} className="df-task-row cr-surface-recessed">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isCompleted}
+                  className={`df-task-checkbox${isCompleted ? ' df-task-checkbox--checked' : ''}`}
+                  onClick={() => onToggleTask?.(taskId)}
+                  disabled={!onToggleTask}
+                  aria-label={`Mark "${task.title}" as ${isCompleted ? 'incomplete' : 'complete'}`}
                 >
-                  <bdi>{task.title}</bdi>
-                </span>
-                <span className="df-task-meta">
-                  <bdi>{task.project}</bdi> · <bdi>{toLocalizedDigits(task.dueLabel, language)}</bdi>
-                </span>
-              </div>
+                  {isCompleted && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                </button>
 
-              <span
-                className={`df-priority-dot df-priority-dot--${task.priority}`}
-                title={`${task.priority} ${t.tasksCard.prioritySuffix}`}
-              />
-            </li>
-          ))}
+                <div className="df-task-content">
+                  <span
+                    className={`df-task-title${isCompleted ? ' df-task-title--done' : ''}`}
+                  >
+                    <bdi>{task.title}</bdi>
+                  </span>
+
+                  {description && (
+                    <p className="df-task-description">
+                      <bdi>{description}</bdi>
+                    </p>
+                  )}
+
+                  {checklistItems.length > 0 && (
+                    <div className="df-task-checklist">
+                      <div className="df-task-checklist-summary">
+                        <span>{t.tasksCard.checklistLabel}</span>
+                        <span className="df-task-checklist-count">
+                          {formatRatio(
+                            completedChecklistCount,
+                            checklistItems.length,
+                            language
+                          )}
+                        </span>
+                      </div>
+                      <ul className="df-task-checklist-preview">
+                        {checklistItems.map((item, itemIndex) => (
+                          <li
+                            key={item.id ?? `${taskId}-chk-${itemIndex}`}
+                            className={`df-task-checklist-preview-item${
+                              item.isCompleted
+                                ? ' df-task-checklist-preview-item--done'
+                                : ''
+                            }`}
+                          >
+                            <span
+                              className={`df-task-checklist-bullet${
+                                item.isCompleted
+                                  ? ' df-task-checklist-bullet--done'
+                                  : ''
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              <bdi>{item.title}</bdi>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {metaParts.length > 0 && (
+                    <span className="df-task-meta">
+                      {metaParts.map((part, partIndex) => (
+                        <span key={`${taskId}-meta-${partIndex}`}>
+                          {partIndex > 0 ? ' · ' : null}
+                          <bdi>{part}</bdi>
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+
+                {hasPriority && (
+                  <span
+                    className={`df-priority-dot df-priority-dot--${task.priority}`}
+                    title={`${task.priority} ${t.tasksCard.prioritySuffix}`}
+                  />
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div className="df-empty-state">
-          <p>{t.tasksCard.empty}</p>
+          <p>{resolvedEmptyMessage}</p>
         </div>
       )}
     </section>

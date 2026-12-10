@@ -54,7 +54,7 @@ export const PasswordInput = memo(function PasswordInput({
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
-          className={`auth-input auth-input--with-toggle${error ? ' auth-input--error' : ''}`}
+          className={`auth-input cr-input auth-input--with-toggle${error ? ' auth-input--error' : ''}`}
         />
         <button
           type="button"

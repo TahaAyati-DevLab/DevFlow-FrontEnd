@@ -21,7 +21,7 @@ export const RecentActivityCard = memo(function RecentActivityCard({
   const { language, t } = usePreferences();
 
   return (
-    <section className="df-card" aria-labelledby="recent-activity-heading">
+    <section className="df-card cr-surface" aria-labelledby="recent-activity-heading">
       <div className="df-card-header">
         <div>
           <h2 id="recent-activity-heading" className="df-card-title">
@@ -37,7 +37,12 @@ export const RecentActivityCard = memo(function RecentActivityCard({
             const Icon = ACTIVITY_ICONS[item.type] ?? CheckCircle2;
             return (
               <li key={item.id} className="df-activity-item">
-                <span className={`df-activity-icon df-activity-icon--${item.type}`} aria-hidden="true">
+                <span
+                  className={`df-activity-icon cr-facet-badge${
+                    item.type === 'create' ? ' cr-facet-badge--warning' : ''
+                  } df-activity-icon--${item.type}`}
+                  aria-hidden="true"
+                >
                   <Icon size={14} />
                 </span>
 

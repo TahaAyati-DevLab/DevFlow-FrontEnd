@@ -106,7 +106,7 @@ export const Sidebar = memo(function Sidebar({
 
           <button
             type="button"
-            className="df-sidebar-close-btn"
+            className="df-sidebar-close-btn cr-control"
             onClick={onCloseMobile}
             aria-label={t.nav.closeMenu}
             title={t.nav.closeMenu}
@@ -116,7 +116,10 @@ export const Sidebar = memo(function Sidebar({
         </div>
 
         <nav className="df-sidebar-nav">
-          <span className="df-sidebar-group-label">{t.nav.workspaceGroup}</span>
+          <span className="df-sidebar-group-label">
+            <span className="df-sidebar-group-diamond" aria-hidden="true" />
+            <span>{t.nav.workspaceGroup}</span>
+          </span>
           {NAV_ITEMS.map(({ id, labelKey, icon: Icon }) => {
             const label = t.nav[labelKey];
             const isActive = activeSection === id;
@@ -140,7 +143,7 @@ export const Sidebar = memo(function Sidebar({
         <div className="df-sidebar-footer">
           {user && displayName && (
             <div
-              className="df-sidebar-user"
+              className="df-sidebar-user cr-surface-recessed"
               title={
                 collapsed
                   ? user.name && user.email

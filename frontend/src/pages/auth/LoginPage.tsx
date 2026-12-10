@@ -145,7 +145,7 @@ export function LoginPage() {
 
         <button
           type="submit"
-          className="auth-submit-btn"
+          className="auth-submit-btn cr-btn-primary"
           disabled={isLoading || !isFormFilled}
           aria-busy={isLoading}
         >

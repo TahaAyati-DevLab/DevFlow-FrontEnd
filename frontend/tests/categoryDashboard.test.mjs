@@ -1282,7 +1282,7 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
     assert.ok(TRANSLATIONS.fa.states.categoryDeletedPrefix);
   });
 
-  it('enforces fixed sidebar scroll, Light/Dark Liquid Glass, RTL, New Task menu, and performance optimizations', async () => {
+  it('enforces fixed sidebar scroll, Minimal Crystal Light/Dark theme, RTL, New Task menu, and performance optimizations', async () => {
     const createMenuSource = await fs.readFile(
       path.join(frontendRoot, 'src/components/layout/CreateMenu.tsx'),
       'utf8'
@@ -1333,14 +1333,10 @@ describe('DevFlow dashboard, category management, UX & performance refinements',
 
     assert.match(indexHtml, /family=Inter:.*family=Vazirmatn:/);
     assert.match(indexCss, /:root\[data-theme='light'\]/);
-    assert.match(indexCss, /--df-bg:\s*#e6e6e2/);
-    assert.match(indexCss, /--lg-surface:\s*rgba\(244,\s*244,\s*240/);
+    assert.match(indexCss, /--df-bg:\s*#eef0f6/);
+    assert.match(indexCss, /--df-surface:\s*#ffffff/);
     assert.equal(/#edf2f8/i.test(indexCss), false, 'Harsh icy background #edf2f8 must be replaced');
-    assert.equal(
-      /--lg-fallback-(surface|elevated):\s*#ffffff/i.test(indexCss),
-      false,
-      'Light fallback surfaces must not use pure #ffffff'
-    );
+    assert.equal(/backdrop-filter:/i.test(indexCss), false, 'Must not use glassmorphism backdrop-filter');
     assert.match(indexCss, /:root\[dir='rtl'\][\s\S]*font-family:\s*'Vazirmatn'/);
     assert.match(indexCss, /:root\[dir='rtl'\]\s+\*:not\(\.df-logo-text\)/);
     assert.match(indexCss, /letter-spacing:\s*0/);

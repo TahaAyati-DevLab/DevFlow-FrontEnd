@@ -55,7 +55,7 @@ export const AuthInput = memo(function AuthInput({
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? errorId : undefined}
-          className={`auth-input${error ? ' auth-input--error' : ''}`}
+          className={`auth-input cr-input${error ? ' auth-input--error' : ''}`}
         />
       </div>
 

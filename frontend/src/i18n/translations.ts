@@ -26,6 +26,8 @@ export interface TranslationDictionary {
     newCategory: string;
     newTask: string;
     notifications: string;
+    noNotifications: string;
+    recentNotifications: string;
   };
   welcome: {
     greetingFallback: string;
@@ -136,9 +138,30 @@ export interface TranslationDictionary {
   };
   tasksCard: {
     heading: string;
+    createAction: string;
+    checklistLabel: string;
     empty: string;
     emptySearch: string;
     prioritySuffix: string;
+  };
+  taskModal: {
+    title: string;
+    closeLabel: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+    checklistLabel: string;
+    checklistPlaceholder: string;
+    addChecklistItem: string;
+    removeChecklistItem: string;
+    toggleChecklistItem: string;
+    checklistEmpty: string;
+    cancel: string;
+    submit: string;
+    submitting: string;
+    errorFallback: string;
+    networkError: string;
   };
   activity: {
     heading: string;
@@ -189,6 +212,8 @@ export interface TranslationDictionary {
     categoryUpdatedSuffix: string;
     categoryDeletedPrefix: string;
     categoryDeletedSuffix: string;
+    taskCreatedPrefix: string;
+    taskCreatedSuffix: string;
   };
   auth: {
     loginTitle: string;
@@ -255,6 +280,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       newCategory: 'New Category',
       newTask: 'New Task',
       notifications: 'Notifications',
+      noNotifications: 'No new notifications.',
+      recentNotifications: 'Workspace Updates',
     },
     welcome: {
       greetingFallback: 'Welcome',
@@ -366,9 +393,31 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     tasksCard: {
       heading: 'My Tasks',
+      createAction: 'Create Task',
+      checklistLabel: 'Checklist',
       empty: 'No tasks available.',
       emptySearch: 'No tasks match the current search.',
       prioritySuffix: 'priority',
+    },
+    taskModal: {
+      title: 'Create Task',
+      closeLabel: 'Close modal',
+      titleLabel: 'Title',
+      titlePlaceholder: 'e.g. Implement API integration',
+      descriptionLabel: 'Description',
+      descriptionPlaceholder: 'Add details, context, or acceptance notes...',
+      checklistLabel: 'Checklist',
+      checklistPlaceholder: 'Add a checklist item...',
+      addChecklistItem: 'Add',
+      removeChecklistItem: 'Remove checklist item',
+      toggleChecklistItem: 'Toggle checklist item',
+      checklistEmpty: 'No checklist items added yet.',
+      cancel: 'Cancel',
+      submit: 'Create Task',
+      submitting: 'Creating...',
+      errorFallback: 'Unable to create task. Please try again.',
+      networkError:
+        'Unable to connect to the server. Please check your connection and try again.',
     },
     activity: {
       heading: 'Recent Activity',
@@ -419,6 +468,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryUpdatedSuffix: '" updated.',
       categoryDeletedPrefix: 'Category "',
       categoryDeletedSuffix: '" deleted.',
+      taskCreatedPrefix: 'Task "',
+      taskCreatedSuffix: '" created.',
     },
     auth: {
       loginTitle: 'Welcome back',
@@ -483,6 +534,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       newCategory: 'دسته‌بندی جدید',
       newTask: 'کار جدید',
       notifications: 'اعلان‌ها',
+      noNotifications: 'اعلان جدیدی وجود ندارد.',
+      recentNotifications: 'به‌روزرسانی‌های فضای کاری',
     },
     welcome: {
       greetingFallback: 'خوش آمدید',
@@ -594,9 +647,31 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     },
     tasksCard: {
       heading: 'کارهای من',
+      createAction: 'ایجاد کار',
+      checklistLabel: 'چک‌لیست',
       empty: 'کاری ثبت نشده است.',
       emptySearch: 'کاری مطابق جستجوی فعلی یافت نشد.',
       prioritySuffix: 'اولویت',
+    },
+    taskModal: {
+      title: 'ایجاد کار',
+      closeLabel: 'بستن پنجره',
+      titleLabel: 'عنوان',
+      titlePlaceholder: 'مثلاً پیاده‌سازی اتصال API',
+      descriptionLabel: 'توضیحات',
+      descriptionPlaceholder: 'جزئیات یا توضیحات کار را بنویسید...',
+      checklistLabel: 'چک‌لیست',
+      checklistPlaceholder: 'افزودن مورد چک‌لیست...',
+      addChecklistItem: 'افزودن',
+      removeChecklistItem: 'حذف مورد چک‌لیست',
+      toggleChecklistItem: 'تغییر وضعیت مورد چک‌لیست',
+      checklistEmpty: 'هنوز موردی به چک‌لیست اضافه نشده است.',
+      cancel: 'انصراف',
+      submit: 'ایجاد کار',
+      submitting: 'در حال ایجاد...',
+      errorFallback: 'ایجاد کار ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError:
+        'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
     },
     activity: {
       heading: 'فعالیت‌های اخیر',
@@ -647,6 +722,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryUpdatedSuffix: '» به‌روزرسانی شد.',
       categoryDeletedPrefix: 'دسته‌بندی «',
       categoryDeletedSuffix: '» حذف شد.',
+      taskCreatedPrefix: 'کار «',
+      taskCreatedSuffix: '» ایجاد شد.',
     },
     auth: {
       loginTitle: 'خوش آمدید',

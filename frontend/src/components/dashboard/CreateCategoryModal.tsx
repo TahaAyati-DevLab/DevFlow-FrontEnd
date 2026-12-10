@@ -12,7 +12,7 @@ export interface CreateCategoryModalProps {
 const CREATE_CATEGORY_ICON = <Layers size={16} />;
 
 /**
- * Liquid Glass modal dialog for creating a workspace category with a single Title field.
+ * Minimal Crystal modal dialog for creating a workspace category with a single Title field.
  */
 export function CreateCategoryModal({
   isOpen,

@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AmbientOrbs } from '../components/common/AmbientOrbs';
+import { CrystalBackground } from '../components/common/CrystalBackground';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
-import type { DashboardSection, UserProfile } from '../types/dashboard';
+import type { ActivityItem, DashboardSection, UserProfile } from '../types/dashboard';
 import '../styles/layout.css';
 
 interface MainLayoutProps {
@@ -15,6 +15,7 @@ interface MainLayoutProps {
   onNewProject?: () => void;
   onNewCategory?: () => void;
   onNewTask?: () => void;
+  activities?: ActivityItem[];
   user?: UserProfile | null;
   children?: ReactNode;
 }
@@ -34,6 +35,7 @@ export const MainLayout = memo(function MainLayout({
   onNewProject,
   onNewCategory,
   onNewTask,
+  activities,
   user,
   children,
 }: MainLayoutProps) {
@@ -99,7 +101,7 @@ export const MainLayout = memo(function MainLayout({
 
   return (
     <div className="df-shell">
-      <AmbientOrbs />
+      <CrystalBackground />
       <Sidebar
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
@@ -122,6 +124,7 @@ export const MainLayout = memo(function MainLayout({
           onNewProject={onNewProject}
           onNewCategory={onNewCategory}
           onNewTask={onNewTask}
+          activities={activities}
         />
 
         <main className="df-shell-content">

@@ -1,4 +1,11 @@
-import { memo, useCallback, useRef, type ChangeEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from 'react';
 import {
   Bell,
   ChevronsLeft,
@@ -8,6 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
+import type { ActivityItem } from '../../types/dashboard';
+import { toLocalizedDigits } from '../../utils/formatLocale';
+import { CrystalPrismMark } from '../common/CrystalGeometry';
 import { DevFlowLogo } from '../common/DevFlowLogo';
 import { CreateMenu } from './CreateMenu';
 
@@ -23,10 +33,11 @@ interface NavbarProps {
   onNewProject?: () => void;
   onNewCategory?: () => void;
   onNewTask?: () => void;
+  activities?: ActivityItem[];
 }
 
 /**
- * Fixed top navigation bar with sidebar toggle, search field, icon-only Create menu, and notifications.
+ * Top navigation bar with sidebar toggle, search field, icon-only Create menu, and notifications popover.
  */
 export const Navbar = memo(function Navbar({
   title,
@@ -40,9 +51,12 @@ export const Navbar = memo(function Navbar({
   onNewProject,
   onNewCategory,
   onNewTask,
+  activities = [],
 }: NavbarProps) {
-  const { t, isRtl } = usePreferences();
+  const { language, t, isRtl } = usePreferences();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const notifyContainerRef = useRef<HTMLDivElement | null>(null);
+  const [notifyOpen, setNotifyOpen] = useState(false);
 
   const handleInputChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
@@ -56,10 +70,42 @@ export const Navbar = memo(function Navbar({
     searchInputRef.current?.focus();
   }, [onSearchChange]);
 
+  const handleToggleNotify = useCallback(() => {
+    setNotifyOpen((prev) => !prev);
+  }, []);
+
+  useEffect(() => {
+    if (!notifyOpen) return;
+
+    const handleOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!notifyContainerRef.current?.contains(target)) {
+        setNotifyOpen(false);
+      }
+    };
+
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotifyOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [notifyOpen]);
+
   const resolvedTitle = title ?? t.nav.dashboard;
   const toggleLabel = sidebarCollapsed ? t.nav.expandSidebar : t.nav.collapseSidebar;
   const ToggleIcon = isRtl ? ChevronsRight : ChevronsLeft;
   const hasSearchValue = searchQuery.length > 0;
+  const recentNotifications = activities.slice(0, 4);
 
   return (
     <header className="df-navbar">
@@ -67,7 +113,7 @@ export const Navbar = memo(function Navbar({
         {onMenuToggle && (
           <button
             type="button"
-            className="df-navbar-menu-btn"
+            className="df-navbar-menu-btn cr-control"
             onClick={onMenuToggle}
             aria-label={t.nav.openMenu}
             title={t.nav.openMenu}
@@ -79,7 +125,7 @@ export const Navbar = memo(function Navbar({
         {onToggleSidebar && (
           <button
             type="button"
-            className="df-navbar-sidebar-toggle"
+            className="df-navbar-sidebar-toggle cr-control"
             onClick={onToggleSidebar}
             aria-label={toggleLabel}
             title={toggleLabel}
@@ -103,7 +149,10 @@ export const Navbar = memo(function Navbar({
           <DevFlowLogo to="/dashboard" size="sm" responsiveIconOnly />
         </div>
 
-        <h1 className="df-navbar-title">{resolvedTitle}</h1>
+        <div className="df-navbar-title-group">
+          <span className="df-navbar-title-accent" aria-hidden="true" />
+          <h1 className="df-navbar-title">{resolvedTitle}</h1>
+        </div>
       </div>
 
       <div className="df-navbar-right">
@@ -115,7 +164,7 @@ export const Navbar = memo(function Navbar({
             <input
               ref={searchInputRef}
               type="search"
-              className="df-navbar-search-input"
+              className="df-navbar-search-input cr-input"
               placeholder={t.navbar.searchPlaceholder}
               value={searchQuery}
               onChange={handleInputChange}
@@ -141,14 +190,62 @@ export const Navbar = memo(function Navbar({
           onNewTask={onNewTask}
         />
 
-        <button
-          type="button"
-          className="df-navbar-icon-btn"
-          aria-label={t.navbar.notifications}
-          title={t.navbar.notifications}
-        >
-          <Bell size={17} aria-hidden="true" />
-        </button>
+        <div ref={notifyContainerRef} className="df-notify-menu">
+          <button
+            type="button"
+            className={`df-navbar-icon-btn cr-control${
+              notifyOpen ? ' df-navbar-icon-btn--active' : ''
+            }`}
+            onClick={handleToggleNotify}
+            aria-label={t.navbar.notifications}
+            title={t.navbar.notifications}
+            aria-expanded={notifyOpen}
+          >
+            <Bell size={17} aria-hidden="true" />
+            {recentNotifications.length > 0 && (
+              <span className="df-notify-dot" aria-hidden="true" />
+            )}
+          </button>
+
+          {notifyOpen && (
+            <div
+              className="df-notify-popover cr-surface-elevated"
+              role="region"
+              aria-label={t.navbar.notifications}
+            >
+              <div className="df-notify-header">
+                <h2 className="df-notify-title">{t.navbar.recentNotifications}</h2>
+              </div>
+
+              {recentNotifications.length > 0 ? (
+                <ul className="df-notify-list">
+                  {recentNotifications.map((item) => (
+                    <li key={item.id} className="df-notify-item cr-surface-recessed">
+                      <div>
+                        <strong>
+                          <bdi>{item.actor}</bdi>
+                        </strong>{' '}
+                        <bdi>{item.action}</bdi>{' '}
+                        <span>
+                          <bdi>{item.target}</bdi>
+                        </span>
+                      </div>
+                      <span className="df-notify-item-meta">
+                        <bdi>{item.project}</bdi> ·{' '}
+                        <bdi>{toLocalizedDigits(item.timestamp, language)}</bdi>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="df-notify-empty">
+                  <CrystalPrismMark size={20} />
+                  <span>{t.navbar.noNotifications}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

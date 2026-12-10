@@ -15,6 +15,7 @@ import {
 } from '../../services/categoryService';
 import type { CategoryItem } from '../../types/dashboard';
 import { formatNumber } from '../../utils/formatLocale';
+import { CrystalEmptyIllustration } from '../common/CrystalGeometry';
 
 export interface CategoriesSectionProps {
   categories: CategoryItem[];
@@ -73,17 +74,17 @@ const CategoryCard = memo(function CategoryCard({
   }, [category, isDisabled, onRequestDelete]);
 
   return (
-    <article className="df-category-card">
+    <article className="df-category-card cr-surface cr-surface-interactive">
       <div className="df-category-card-top">
-        <span className="df-category-icon" aria-hidden="true">
-          <Layers size={16} />
+        <span className="df-category-icon cr-facet-badge" aria-hidden="true">
+          <Layers size={15} />
         </span>
         <div className="df-category-card-actions">
           <span className="df-category-badge">{badgeLabel}</span>
           {onRequestEdit && (
             <button
               type="button"
-              className="df-category-edit-btn"
+              className="df-category-edit-btn cr-control"
               onClick={handleEditClick}
               disabled={isDisabled}
               aria-label={`${editLabel}: ${title}`}
@@ -104,7 +105,7 @@ const CategoryCard = memo(function CategoryCard({
           {onRequestDelete && (
             <button
               type="button"
-              className="df-category-delete-btn"
+              className="df-category-delete-btn cr-control"
               onClick={handleDeleteClick}
               disabled={isDisabled}
               aria-label={`${deleteLabel}: ${title}`}
@@ -147,7 +148,7 @@ const CategoryCard = memo(function CategoryCard({
 });
 
 /**
- * Dedicated Liquid Glass category section displaying backend categories and project-association slots.
+ * Dedicated Minimal Crystal category section displaying backend categories and project-association slots.
  */
 export const CategoriesSection = memo(function CategoriesSection({
   categories,
@@ -201,7 +202,7 @@ export const CategoriesSection = memo(function CategoriesSection({
 
       {isLoading ? (
         <div
-          className="df-card df-state-card df-state-card--categories"
+          className="df-card cr-surface df-state-card df-state-card--categories"
           role="status"
           aria-live="polite"
           aria-busy="true"
@@ -212,10 +213,13 @@ export const CategoriesSection = memo(function CategoriesSection({
         </div>
       ) : errorMessage ? (
         <div
-          className="df-card df-state-card df-state-card--error df-state-card--categories"
+          className="df-card cr-surface df-state-card df-state-card--error df-state-card--categories"
           role="alert"
         >
-          <span className="df-state-icon df-state-icon--error" aria-hidden="true">
+          <span
+            className="df-state-icon cr-facet-badge cr-facet-badge--danger df-state-icon--error"
+            aria-hidden="true"
+          >
             <AlertCircle size={20} />
           </span>
           <h3 className="df-state-title">{t.categories.errorTitle}</h3>
@@ -224,7 +228,7 @@ export const CategoriesSection = memo(function CategoriesSection({
             <div className="df-state-actions">
               <button
                 type="button"
-                className="df-state-btn df-state-btn--primary"
+                className="df-state-btn df-state-btn--primary cr-btn-primary"
                 onClick={onRetry}
               >
                 <RefreshCw size={14} aria-hidden="true" />
@@ -266,7 +270,7 @@ export const CategoriesSection = memo(function CategoriesSection({
       ) : (
         <div className="df-empty-state df-empty-state--categories">
           <span className="df-empty-state-icon" aria-hidden="true">
-            <Layers size={20} />
+            <CrystalEmptyIllustration size={40} />
           </span>
           <p className="df-empty-state-title">{resolvedEmptyMessage}</p>
           {resolvedEmptyHint && (

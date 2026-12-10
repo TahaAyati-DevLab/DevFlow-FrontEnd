@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { AmbientOrbs } from '../common/AmbientOrbs';
+import { CrystalBackground } from '../common/CrystalBackground';
 import { DevFlowLogo } from '../common/DevFlowLogo';
 import '../../styles/auth.css';
 
@@ -12,7 +12,7 @@ interface AuthLayoutProps {
 }
 
 /**
- * Shared dark-mode authentication layout with centered card and DevFlow branding.
+ * Shared Minimal Crystal authentication layout with centered solid panel and DevFlow branding.
  */
 export const AuthLayout = memo(function AuthLayout({
   title,
@@ -23,9 +23,10 @@ export const AuthLayout = memo(function AuthLayout({
 }: AuthLayoutProps) {
   return (
     <main className="auth-page">
-      <AmbientOrbs />
+      <CrystalBackground />
       <div className="auth-container">
-        <section className="auth-card" aria-labelledby="auth-heading">
+        <section className="auth-card cr-surface-focal" aria-labelledby="auth-heading">
+          <span className="auth-card-corner" aria-hidden="true" />
           <header className="auth-brand">
             <DevFlowLogo to="/login" size="lg" showSlash className="auth-logo" />
             <h1 id="auth-heading" className="auth-title">
