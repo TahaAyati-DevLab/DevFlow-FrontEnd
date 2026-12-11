@@ -47,7 +47,8 @@ import {
 import { getDashboardData } from '../../services/dashboardService';
 import {
   createTask,
-  type CreatedTask,
+  getTasks,
+  resolveTaskErrorMessage,
   type CreateTaskPayload,
 } from '../../services/taskService';
 import {
@@ -74,27 +75,6 @@ interface ActionNotice {
   message: string;
 }
 
-function createdTaskToTaskItem(task: CreatedTask): TaskItem {
-  const fallbackId =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? `task_${crypto.randomUUID().slice(0, 8)}`
-      : `task_${Date.now().toString(36)}`;
-
-  return {
-    id: task.id?.trim() || fallbackId,
-    title: task.title,
-    description: task.description,
-    checklist: task.checklist,
-    completed: Boolean(task.completed),
-    ...(task.priority === 'high' ||
-    task.priority === 'medium' ||
-    task.priority === 'low'
-      ? { priority: task.priority }
-      : {}),
-    ...(task.status ? { status: task.status } : {}),
-  };
-}
-
 export function DashboardPage() {
   const { language, t } = usePreferences();
 
@@ -111,6 +91,9 @@ export function DashboardPage() {
   );
 
   const [tasks, setTasks] = useState<TaskItem[]>(EMPTY_TASKS);
+  const [isTasksLoading, setIsTasksLoading] = useState(true);
+  const [tasksError, setTasksError] = useState<string | null>(null);
+  const [tasksReloadNonce, setTasksReloadNonce] = useState(0);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
@@ -134,12 +117,30 @@ export function DashboardPage() {
   const isCreatingTaskRef = useRef(false);
   const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
+  const latestTasksRequestIdRef = useRef(0);
   const latestCategoriesRequestIdRef = useRef(0);
+  const taskErrorMessagesRef = useRef({
+    serverError: t.states.errorServer,
+    networkError: t.tasksCard.networkError,
+    fallbackError: t.tasksCard.errorFallback,
+  });
   const categoryErrorMessagesRef = useRef({
     serverError: t.states.errorServer,
     networkError: t.categories.networkError,
     fallbackError: t.categories.errorFallback,
   });
+
+  useEffect(() => {
+    taskErrorMessagesRef.current = {
+      serverError: t.states.errorServer,
+      networkError: t.tasksCard.networkError,
+      fallbackError: t.tasksCard.errorFallback,
+    };
+  }, [
+    t.states.errorServer,
+    t.tasksCard.errorFallback,
+    t.tasksCard.networkError,
+  ]);
 
   useEffect(() => {
     categoryErrorMessagesRef.current = {
@@ -206,14 +207,12 @@ export function DashboardPage() {
       .then((data) => {
         if (controller.signal.aborted) return;
         setDashboardData(data);
-        setTasks(data.tasks);
         setErrorMessage(null);
       })
       .catch((error: unknown) => {
         if (axios.isCancel(error) || controller.signal.aborted) return;
 
         setDashboardData(null);
-        setTasks(EMPTY_TASKS);
         const parsed = parseBackendError(error);
         if (parsed.hasServerMessage && parsed.message) {
           setErrorMessage(parsed.message);
@@ -232,6 +231,67 @@ export function DashboardPage() {
       controller.abort();
     };
   }, [reloadNonce, t.states.errorDefault, t.states.errorServer]);
+
+  const applyTasksLoaded = useCallback(
+    (freshTasks: TaskItem[], requestId: number, signal: AbortSignal) => {
+      if (signal.aborted || requestId !== latestTasksRequestIdRef.current) {
+        return;
+      }
+      setTasks(freshTasks);
+      setTasksError(null);
+      setIsTasksLoading(false);
+    },
+    []
+  );
+
+  const applyTasksFailed = useCallback(
+    (error: unknown, requestId: number, signal: AbortSignal) => {
+      if (
+        axios.isCancel(error) ||
+        signal.aborted ||
+        requestId !== latestTasksRequestIdRef.current
+      ) {
+        return;
+      }
+      setTasks(EMPTY_TASKS);
+      setTasksError(
+        resolveTaskErrorMessage(error, taskErrorMessagesRef.current)
+      );
+      setIsTasksLoading(false);
+    },
+    []
+  );
+
+  const syncTasksFromBackend = useCallback(
+    async (signal: AbortSignal) => {
+      const refreshRequestId = ++latestTasksRequestIdRef.current;
+
+      try {
+        const freshTasks = await getTasks(signal);
+        applyTasksLoaded(freshTasks, refreshRequestId, signal);
+      } catch (refreshError: unknown) {
+        applyTasksFailed(refreshError, refreshRequestId, signal);
+      }
+    },
+    [applyTasksFailed, applyTasksLoaded]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const requestId = ++latestTasksRequestIdRef.current;
+
+    getTasks(controller.signal)
+      .then((items) => {
+        applyTasksLoaded(items, requestId, controller.signal);
+      })
+      .catch((error: unknown) => {
+        applyTasksFailed(error, requestId, controller.signal);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [applyTasksFailed, applyTasksLoaded, tasksReloadNonce]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -303,9 +363,18 @@ export function DashboardPage() {
     setIsLoading(true);
     setErrorMessage(null);
     setReloadNonce((prev) => prev + 1);
+    setIsTasksLoading(true);
+    setTasksError(null);
+    setTasksReloadNonce((prev) => prev + 1);
     setIsCategoriesLoading(true);
     setCategoriesError(null);
     setCategoriesReloadNonce((prev) => prev + 1);
+  }, []);
+
+  const handleRetryTasks = useCallback(() => {
+    setIsTasksLoading(true);
+    setTasksError(null);
+    setTasksReloadNonce((prev) => prev + 1);
   }, []);
 
   const handleRetryCategories = useCallback(() => {
@@ -368,16 +437,12 @@ export function DashboardPage() {
         const result = await createTask(payload, controller.signal);
         if (controller.signal.aborted) return;
 
-        const createdItem = createdTaskToTaskItem(result.task);
-        setTasks((prev) => [
-          createdItem,
-          ...prev.filter((item) => item.id !== createdItem.id),
-        ]);
-
         const noticeMessage =
           result.message?.trim() ||
           `${t.states.taskCreatedPrefix}${result.task.title}${t.states.taskCreatedSuffix}`;
         showTransientActionNotice(noticeMessage, 'success');
+
+        await syncTasksFromBackend(controller.signal);
       } finally {
         isCreatingTaskRef.current = false;
         if (createTaskAbortRef.current === controller) {
@@ -387,6 +452,7 @@ export function DashboardPage() {
     },
     [
       showTransientActionNotice,
+      syncTasksFromBackend,
       t.states.taskCreatedPrefix,
       t.states.taskCreatedSuffix,
     ]
@@ -846,6 +912,10 @@ export function DashboardPage() {
                   <div className="df-dashboard-secondary">
                     <UpcomingTasksCard
                       tasks={filteredTasks}
+                      isLoading={isTasksLoading}
+                      errorMessage={tasksError}
+                      onRetry={handleRetryTasks}
+                      emptyMessage={emptyTasksMessage}
                       onCreateTask={handleOpenCreateTask}
                     />
                     <TaskThroughputCard data={weeklyThroughput} />
@@ -919,6 +989,9 @@ export function DashboardPage() {
                 <div className="df-dashboard-primary">
                   <UpcomingTasksCard
                     tasks={filteredTasks}
+                    isLoading={isTasksLoading}
+                    errorMessage={tasksError}
+                    onRetry={handleRetryTasks}
                     emptyMessage={emptyTasksMessage}
                     onCreateTask={handleOpenCreateTask}
                   />

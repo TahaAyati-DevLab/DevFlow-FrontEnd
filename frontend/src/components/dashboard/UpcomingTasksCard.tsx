@@ -1,11 +1,14 @@
 import { memo } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { AlertCircle, Check, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
 import type { TaskChecklistDisplayItem, TaskItem } from '../../types/dashboard';
 import { formatRatio, toLocalizedDigits } from '../../utils/formatLocale';
 
 export interface UpcomingTasksCardProps {
   tasks: TaskItem[];
+  isLoading?: boolean;
+  errorMessage?: string | null;
+  onRetry?: () => void;
   onToggleTask?: (taskId: string) => void;
   onCreateTask?: () => void;
   emptyMessage?: string;
@@ -55,6 +58,9 @@ function normalizeDisplayChecklist(
 
 export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   tasks,
+  isLoading = false,
+  errorMessage = null,
+  onRetry,
   onToggleTask,
   onCreateTask,
   emptyMessage,
@@ -83,7 +89,44 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
         )}
       </div>
 
-      {tasks.length > 0 ? (
+      {isLoading ? (
+        <div
+          className="cr-surface-recessed df-state-card df-state-card--tasks"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <Loader2 size={22} className="df-state-spinner" aria-hidden="true" />
+          <h3 className="df-state-title">{t.tasksCard.loadingTitle}</h3>
+          <p className="df-state-message">{t.tasksCard.loadingMessage}</p>
+        </div>
+      ) : errorMessage ? (
+        <div
+          className="cr-surface-recessed df-state-card df-state-card--error df-state-card--tasks"
+          role="alert"
+        >
+          <span
+            className="df-state-icon cr-facet-badge cr-facet-badge--danger df-state-icon--error"
+            aria-hidden="true"
+          >
+            <AlertCircle size={20} />
+          </span>
+          <h3 className="df-state-title">{t.tasksCard.errorTitle}</h3>
+          <p className="df-state-message">{errorMessage}</p>
+          {onRetry && (
+            <div className="df-state-actions">
+              <button
+                type="button"
+                className="df-state-btn df-state-btn--primary cr-btn-primary"
+                onClick={onRetry}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>{t.states.retry}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : tasks.length > 0 ? (
         <ul className="df-task-list">
           {tasks.map((task, index) => {
             const taskId = task.id || task._id || `task-${index}`;

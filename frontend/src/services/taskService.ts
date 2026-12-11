@@ -1,4 +1,5 @@
 import axios, { AxiosError } from 'axios';
+import type { TaskItem } from '../types/dashboard';
 import { apiClient, parseBackendError } from './apiClient';
 
 export interface TaskChecklistItem {
@@ -99,8 +100,110 @@ function normalizeChecklist(checklist: unknown): TaskChecklistEntry[] {
   }
 
   return checklist.filter(
-    (item): item is TaskChecklistEntry => item !== undefined && item !== null
+    (item): item is TaskChecklistEntry =>
+      typeof item === 'string' || isRecord(item)
   );
+}
+
+function readTaskCompleted(source: UnknownRecord): boolean | undefined {
+  if (typeof source.completed === 'boolean') return source.completed;
+  if (typeof source.isCompleted === 'boolean') return source.isCompleted;
+  return undefined;
+}
+
+function readTaskPriority(value: unknown): TaskItem['priority'] | undefined {
+  const normalized = readString(value)?.toLowerCase();
+  if (normalized === 'high' || normalized === 'medium' || normalized === 'low') {
+    return normalized;
+  }
+  return undefined;
+}
+
+function extractTasksArray(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) {
+    return raw;
+  }
+
+  if (!isRecord(raw)) {
+    throw new Error('Invalid tasks response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readFirstString(raw.message, raw.error);
+    if (serverMessage) {
+      throw new TaskServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to load tasks.');
+  }
+
+  if (Array.isArray(raw.data)) {
+    return raw.data;
+  }
+
+  if (Array.isArray(raw.tasks)) {
+    return raw.tasks;
+  }
+
+  if (Array.isArray(raw.items)) {
+    return raw.items;
+  }
+
+  if (isRecord(raw.data)) {
+    if (Array.isArray(raw.data.tasks)) {
+      return raw.data.tasks;
+    }
+    if (Array.isArray(raw.data.items)) {
+      return raw.data.items;
+    }
+  }
+
+  if (
+    raw.success === true &&
+    raw.data == null &&
+    raw.tasks == null &&
+    raw.items == null
+  ) {
+    return [];
+  }
+
+  throw new Error('Invalid tasks response returned by the server.');
+}
+
+function normalizeTaskItem(rawItem: unknown): TaskItem | null {
+  if (!isRecord(rawItem)) {
+    return null;
+  }
+
+  const id = readFirstId(rawItem.id, rawItem._id);
+  const title = readFirstString(rawItem.title, rawItem.name);
+
+  if (!id && !title) {
+    return null;
+  }
+
+  const description = typeof rawItem.description === 'string' ? rawItem.description : '';
+  const checklist = normalizeChecklist(rawItem.checklist);
+  const completed = readTaskCompleted(rawItem);
+  const priority = readTaskPriority(rawItem.priority);
+  const project = readString(rawItem.project);
+  const dueLabel = readString(rawItem.dueLabel);
+  const status = readString(rawItem.status);
+  const createdAt = readString(rawItem.createdAt);
+  const updatedAt = readString(rawItem.updatedAt);
+
+  return {
+    id: id ?? '',
+    title: title ?? '',
+    description,
+    checklist,
+    ...(completed !== undefined ? { completed } : {}),
+    ...(priority ? { priority } : {}),
+    ...(project ? { project } : {}),
+    ...(dueLabel ? { dueLabel } : {}),
+    ...(status ? { status } : {}),
+    ...(createdAt ? { createdAt } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+  };
 }
 
 function extractTaskSource(raw: UnknownRecord): UnknownRecord {
@@ -138,7 +241,10 @@ function extractResponseFallbackMessage(rawData: unknown): string | undefined {
   return undefined;
 }
 
-function resolvePropagatedAxiosMessage(error: AxiosError): string {
+function resolvePropagatedAxiosMessage(
+  error: AxiosError,
+  defaultErrorMessage: string
+): string {
   const parsed = parseBackendError(error);
 
   if (parsed.issueMessages.length > 0) {
@@ -162,16 +268,22 @@ function resolvePropagatedAxiosMessage(error: AxiosError): string {
     return 'An unexpected server error occurred. Please try again.';
   }
 
-  return readString(error.message) ?? 'Failed to create task.';
+  return readString(error.message) ?? defaultErrorMessage;
 }
 
-function normalizeTaskRequestError(error: unknown): unknown {
+function normalizeTaskRequestError(
+  error: unknown,
+  defaultErrorMessage: string
+): unknown {
   if (isAbortOrCancelError(error) || error instanceof TaskServerMessageError) {
     return error;
   }
 
   if (axios.isAxiosError(error)) {
-    const propagatedMessage = resolvePropagatedAxiosMessage(error);
+    const propagatedMessage = resolvePropagatedAxiosMessage(
+      error,
+      defaultErrorMessage
+    );
     if (propagatedMessage === error.message) {
       return error;
     }
@@ -189,7 +301,26 @@ function normalizeTaskRequestError(error: unknown): unknown {
     return error;
   }
 
-  return new Error(typeof error === 'string' && error.trim() ? error.trim() : 'Failed to create task.');
+  return new Error(
+    typeof error === 'string' && error.trim() ? error.trim() : defaultErrorMessage
+  );
+}
+
+/**
+ * Normalizes a backend tasks list response into TaskItem[] without client-side filtering or mock data.
+ */
+export function parseTasksResponse(raw: unknown): TaskItem[] {
+  const rawItems = extractTasksArray(raw);
+  const tasks: TaskItem[] = [];
+
+  for (const item of rawItems) {
+    const normalized = normalizeTaskItem(item);
+    if (normalized) {
+      tasks.push(normalized);
+    }
+  }
+
+  return tasks;
 }
 
 /**
@@ -241,12 +372,7 @@ export function parseCreateTaskResponse(
       ? normalizeChecklist(fallback.checklist)
       : [];
 
-  const completed =
-    typeof source.completed === 'boolean'
-      ? source.completed
-      : typeof source.isCompleted === 'boolean'
-        ? source.isCompleted
-        : undefined;
+  const completed = readTaskCompleted(source);
   const status = readString(source.status);
   const priority = readString(source.priority);
   const createdAt = readString(source.createdAt);
@@ -335,6 +461,23 @@ export function resolveTaskErrorMessage(
 }
 
 /**
+ * Retrieves the authenticated user's tasks via GET /api/task with browser cookies included automatically.
+ */
+export async function getTasks(signal?: AbortSignal): Promise<TaskItem[]> {
+  try {
+    const response = await apiClient.get<unknown>('/task', {
+      withCredentials: true,
+      skipNotFoundInterceptor: true,
+      ...(signal ? { signal } : {}),
+    });
+
+    return parseTasksResponse(response.data);
+  } catch (error: unknown) {
+    throw normalizeTaskRequestError(error, 'Failed to load tasks.');
+  }
+}
+
+/**
  * Creates a task via POST /api/task with authenticated browser cookies included automatically.
  */
 export async function createTask(
@@ -367,6 +510,6 @@ export async function createTask(
       checklist,
     });
   } catch (error: unknown) {
-    throw normalizeTaskRequestError(error);
+    throw normalizeTaskRequestError(error, 'Failed to create task.');
   }
 }

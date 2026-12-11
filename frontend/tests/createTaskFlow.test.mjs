@@ -287,4 +287,125 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
 
     assert.ok(createMenuModule.CreateMenu);
   });
+
+  it('renders UpcomingTasksCard loading, error with retry, empty, and populated states in EN and FA', async () => {
+    const { UpcomingTasksCard } = upcomingTasksCardModule;
+    const { PreferencesContext } = preferencesContextModule;
+    const { TRANSLATIONS } = translationsModule;
+
+    const loadingHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [],
+        isLoading: true,
+        onCreateTask: () => {},
+      })
+    );
+    assert.match(loadingHtml, /df-state-card--tasks/);
+    assert.match(loadingHtml, /role="status"/);
+    assert.match(loadingHtml, /aria-busy="true"/);
+    assert.match(loadingHtml, /Loading tasks/);
+    assert.match(loadingHtml, /Retrieving your tasks from the server/);
+    assert.equal(/df-empty-state/.test(loadingHtml), false);
+    assert.equal(/df-task-list/.test(loadingHtml), false);
+
+    const faLoadingHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(UpcomingTasksCard, {
+          tasks: [],
+          isLoading: true,
+        })
+      )
+    );
+    assert.match(faLoadingHtml, /در حال بارگذاری کارها/);
+    assert.match(faLoadingHtml, /در حال دریافت کارهای شما از سرور/);
+
+    const errorHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [],
+        isLoading: false,
+        errorMessage: 'Authentication required. Please log in to continue.',
+        onRetry: () => {},
+      })
+    );
+    assert.match(errorHtml, /df-state-card--error/);
+    assert.match(errorHtml, /df-state-card--tasks/);
+    assert.match(errorHtml, /role="alert"/);
+    assert.match(errorHtml, /Unable to load tasks/);
+    assert.match(errorHtml, /Authentication required\. Please log in to continue\./);
+    assert.match(errorHtml, />Retry</);
+    assert.equal(/df-empty-state/.test(errorHtml), false);
+
+    const faErrorHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(UpcomingTasksCard, {
+          tasks: [],
+          errorMessage: 'احراز هویت الزامی است.',
+          onRetry: () => {},
+        })
+      )
+    );
+    assert.match(faErrorHtml, /خطا در بارگذاری کارها/);
+    assert.match(faErrorHtml, /احراز هویت الزامی است\./);
+    assert.match(faErrorHtml, />تلاش مجدد</);
+
+    const emptyHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [],
+        isLoading: false,
+        errorMessage: null,
+      })
+    );
+    assert.match(emptyHtml, /df-empty-state/);
+    assert.match(emptyHtml, /No tasks available\./);
+
+    const searchEmptyHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [],
+        emptyMessage: TRANSLATIONS.en.tasksCard.emptySearch,
+      })
+    );
+    assert.match(searchEmptyHtml, /No tasks match the current search\./);
+
+    const dashboardPageSource = await fs.readFile(
+      path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    assert.match(dashboardPageSource, /getTasks/);
+    assert.match(dashboardPageSource, /resolveTaskErrorMessage/);
+    assert.match(dashboardPageSource, /isTasksLoading/);
+    assert.match(dashboardPageSource, /tasksError/);
+    assert.match(dashboardPageSource, /handleRetryTasks/);
+    assert.match(dashboardPageSource, /syncTasksFromBackend/);
+    assert.equal(/data\.tasks|dashboardData\?\.tasks/.test(dashboardPageSource), false);
+    assert.equal(/createdTaskToTaskItem/.test(dashboardPageSource), false);
+    assert.equal(/user\?\.id|userId/.test(dashboardPageSource), false);
+
+    const dashboardCss = await fs.readFile(
+      path.join(frontendRoot, 'src/styles/dashboard.css'),
+      'utf8'
+    );
+    assert.match(dashboardCss, /\.df-state-card--tasks/);
+  });
 });

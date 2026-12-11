@@ -9,9 +9,10 @@ const frontendRoot = path.resolve(import.meta.dirname, '..');
 
 let viteServer;
 let apiClientModule;
+let authServiceModule;
 let taskServiceModule;
 
-describe('DevFlow task creation service', () => {
+describe('DevFlow task service', () => {
   before(async () => {
     viteServer = await createServer({
       root: frontendRoot,
@@ -21,6 +22,7 @@ describe('DevFlow task creation service', () => {
     });
 
     apiClientModule = await viteServer.ssrLoadModule('/src/services/apiClient.ts');
+    authServiceModule = await viteServer.ssrLoadModule('/src/services/authService.ts');
     taskServiceModule = await viteServer.ssrLoadModule('/src/services/taskService.ts');
   });
 
@@ -563,6 +565,510 @@ describe('DevFlow task creation service', () => {
     }
   });
 
+  it('sends GET /api/task with withCredentials: true, no user IDs, and supports AbortSignal', async () => {
+    const { apiClient } = apiClientModule;
+    const { getTasks } = taskServiceModule;
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+      return {
+        data: {
+          success: true,
+          data: [
+            {
+              _id: 'task_srv_1',
+              title: 'Audit auth cookies',
+              description: 'Verify cookie-based task fetching',
+              checklist: [
+                { _id: 'chk_1', title: 'Check withCredentials', isCompleted: true },
+                { _id: 'chk_2', title: 'Check empty state', isCompleted: false },
+              ],
+              isCompleted: false,
+              priority: 'HIGH',
+              project: 'DevFlow Core',
+              dueLabel: 'Today',
+              status: 'in-progress',
+              creator: 'usr_99',
+              createdAt: '2026-12-10T10:00:00.000Z',
+            },
+          ],
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const tasks = await getTasks();
+
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'get');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/task');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.equal(capturedRequests[0].params, undefined);
+      assert.equal(capturedRequests[0].data, undefined);
+
+      assert.deepEqual(tasks, [
+        {
+          id: 'task_srv_1',
+          title: 'Audit auth cookies',
+          description: 'Verify cookie-based task fetching',
+          checklist: [
+            { _id: 'chk_1', title: 'Check withCredentials', isCompleted: true },
+            { _id: 'chk_2', title: 'Check empty state', isCompleted: false },
+          ],
+          completed: false,
+          priority: 'high',
+          project: 'DevFlow Core',
+          dueLabel: 'Today',
+          status: 'in-progress',
+          createdAt: '2026-12-10T10:00:00.000Z',
+        },
+      ]);
+      assert.equal('creator' in tasks[0], false);
+
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(
+        () => getTasks(controller.signal),
+        (err) => err.name === 'CanceledError' || err.name === 'AbortError'
+      );
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('parses all GET /api/task payload shapes without client-side user filtering and rejects invalid payloads', () => {
+    const { parseTasksResponse } = taskServiceModule;
+
+    assert.deepEqual(
+      parseTasksResponse([
+        { _id: 't1', title: 'Direct task', creator: 'usr_1' },
+        { id: 2, name: 'Numeric ID task', completed: true, creator: 'usr_2' },
+        null,
+        {},
+      ]),
+      [
+        { id: 't1', title: 'Direct task', description: '', checklist: [] },
+        { id: '2', title: 'Numeric ID task', description: '', checklist: [], completed: true },
+      ]
+    );
+
+    assert.deepEqual(
+      parseTasksResponse({
+        tasks: [{ _id: 't3', title: 'Tasks key task', checklist: ['Step 1', null, 'Step 2'] }],
+      }),
+      [
+        {
+          id: 't3',
+          title: 'Tasks key task',
+          description: '',
+          checklist: ['Step 1', 'Step 2'],
+        },
+      ]
+    );
+
+    assert.deepEqual(
+      parseTasksResponse({
+        data: {
+          tasks: [{ id: 't4', title: 'Nested data.tasks' }],
+        },
+      }),
+      [{ id: 't4', title: 'Nested data.tasks', description: '', checklist: [] }]
+    );
+
+    assert.deepEqual(
+      parseTasksResponse({
+        data: {
+          items: [{ id: 't5', title: 'Nested data.items' }],
+        },
+      }),
+      [{ id: 't5', title: 'Nested data.items', description: '', checklist: [] }]
+    );
+
+    assert.deepEqual(parseTasksResponse([]), []);
+    assert.deepEqual(parseTasksResponse({ success: true, data: [] }), []);
+    assert.deepEqual(parseTasksResponse({ success: true }), []);
+
+    assert.throws(
+      () => parseTasksResponse('<!doctype html><html></html>'),
+      /Invalid tasks response/
+    );
+    assert.throws(
+      () => parseTasksResponse({ unexpected: true }),
+      /Invalid tasks response/
+    );
+    assert.throws(
+      () => parseTasksResponse({ success: false, message: 'Authentication required.' }),
+      /Authentication required\./
+    );
+  });
+
+  it('handles GET /api/task 401/403/404/500/network errors safely without triggering full-page 404 hijacking', async () => {
+    const { apiClient, registerNotFoundHandler } = apiClientModule;
+    const { getTasks, resolveTaskErrorMessage } = taskServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    const messages = {
+      serverError: 'Server error',
+      networkError: 'Network error',
+      fallbackError: 'Fallback error',
+    };
+
+    try {
+      for (const [status, data, expected] of [
+        [401, { success: false, message: 'Authentication required. Please log in.' }, 'Authentication required. Please log in.'],
+        [403, { success: false, message: 'Access denied.' }, 'Access denied.'],
+        [404, { success: false, message: 'Tasks endpoint unavailable.' }, 'Tasks endpoint unavailable.'],
+        [500, { success: false, message: 'MongoServerError: internal stack trace' }, 'Server error'],
+      ]) {
+        apiClient.defaults.adapter = async (config) => {
+          throw new AxiosError(
+            `Request failed with status code ${status}`,
+            'ERR_BAD_REQUEST',
+            config,
+            {},
+            {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config,
+              data,
+            }
+          );
+        };
+
+        await assert.rejects(
+          () => getTasks(),
+          (err) => {
+            assert.equal(resolveTaskErrorMessage(err, messages), expected);
+            return true;
+          }
+        );
+      }
+
+      assert.equal(notFoundCalls, 0, 'GET /api/task 404 must not hijack full-page NotFoundView');
+
+      apiClient.defaults.adapter = async (config) => {
+        throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+      };
+      await assert.rejects(
+        () => getTasks(),
+        (err) => {
+          assert.equal(resolveTaskErrorMessage(err, messages), 'Network error');
+          return true;
+        }
+      );
+
+      apiClient.defaults.adapter = async (config) => ({
+        data: { success: false, message: 'Session token expired.' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      });
+      await assert.rejects(
+        () => getTasks(),
+        (err) => {
+          assert.equal(resolveTaskErrorMessage(err, messages), 'Session token expired.');
+          return true;
+        }
+      );
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('verifies over real HTTP TCP with session cookies that each authenticated user only receives their own tasks', async () => {
+    const { apiClient } = apiClientModule;
+    const { loginUser } = authServiceModule;
+    const { createTask, getTasks, resolveTaskErrorMessage } = taskServiceModule;
+    const originalBaseUrl = apiClient.defaults.baseURL;
+
+    const usersByEmail = new Map([
+      ['alice@devflow.io', 'usr_alice'],
+      ['bob@devflow.io', 'usr_bob'],
+      ['carol@devflow.io', 'usr_carol'],
+    ]);
+    const sessions = new Map();
+    const tasksByUser = new Map([
+      [
+        'usr_alice',
+        [
+          {
+            _id: 'alice_t1',
+            title: 'Alice API architecture',
+            description: 'Finalize endpoint auth',
+            checklist: [{ title: 'Check JWT cookie', isCompleted: true }],
+            isCompleted: false,
+            creator: 'usr_alice',
+          },
+          {
+            _id: 'alice_t2',
+            title: 'Alice release notes',
+            description: 'Prepare v2.5 notes',
+            checklist: [],
+            isCompleted: true,
+            creator: 'usr_alice',
+          },
+        ],
+      ],
+      [
+        'usr_bob',
+        [
+          {
+            _id: 'bob_t1',
+            title: 'Bob Crystal UI audit',
+            description: 'Review card spacing',
+            checklist: [{ title: 'Check mobile breakpoint', isCompleted: false }],
+            isCompleted: false,
+            creator: 'usr_bob',
+          },
+        ],
+      ],
+      ['usr_carol', []],
+    ]);
+
+    const observedGetRequests = [];
+
+    function parseCookieToken(cookieHeader) {
+      if (!cookieHeader) return undefined;
+      const match = /(?:^|;\s*)df_session=([^;]+)/.exec(cookieHeader);
+      return match ? match[1] : undefined;
+    }
+
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        const rawBody = Buffer.concat(chunks).toString('utf8');
+        const body = rawBody ? JSON.parse(rawBody) : null;
+
+        if (req.method === 'POST' && req.url === '/api/auth/login') {
+          const userId = usersByEmail.get(body?.email);
+          if (!userId) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, message: 'Invalid credentials.' }));
+            return;
+          }
+
+          const token = `sess_${userId}`;
+          sessions.set(token, userId);
+          res.writeHead(200, {
+            'Content-Type': 'application/json',
+            'Set-Cookie': `df_session=${token}; HttpOnly; Path=/; SameSite=Lax`,
+          });
+          res.end(JSON.stringify({ message: 'Login successful' }));
+          return;
+        }
+
+        if (req.method === 'GET' && req.url === '/api/task') {
+          const token = parseCookieToken(req.headers.cookie);
+          const userId = token ? sessions.get(token) : undefined;
+          observedGetRequests.push({
+            method: req.method,
+            url: req.url,
+            cookie: req.headers.cookie ?? '',
+            resolvedUserId: userId ?? null,
+          });
+
+          if (!userId) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                message: 'Authentication required. Please log in to continue.',
+              })
+            );
+            return;
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              data: tasksByUser.get(userId) ?? [],
+            })
+          );
+          return;
+        }
+
+        if (req.method === 'POST' && req.url === '/api/task') {
+          const token = parseCookieToken(req.headers.cookie);
+          const userId = token ? sessions.get(token) : undefined;
+          if (!userId) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                message: 'Authentication required. Please log in to continue.',
+              })
+            );
+            return;
+          }
+
+          const created = {
+            _id: `${userId}_t_${Date.now()}`,
+            title: body.title,
+            description: body.description,
+            checklist: body.checklist,
+            isCompleted: false,
+            creator: userId,
+          };
+          tasksByUser.set(userId, [created, ...(tasksByUser.get(userId) ?? [])]);
+          res.writeHead(201, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Task created.',
+              data: created,
+            })
+          );
+          return;
+        }
+
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Not found' }));
+      });
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    // Simulate separate browser cookie jars enforcing config.withCredentials === true
+    const aliceJar = new Map();
+    const bobJar = new Map();
+    const carolJar = new Map();
+    const anonJar = new Map();
+    let activeJar = anonJar;
+
+    const reqInterceptorId = apiClient.interceptors.request.use((config) => {
+      if (config.withCredentials && activeJar.size > 0) {
+        const cookieHeader = Array.from(activeJar.entries())
+          .map(([k, v]) => `${k}=${v}`)
+          .join('; ');
+        config.headers.Cookie = cookieHeader;
+      }
+      return config;
+    });
+
+    const resInterceptorId = apiClient.interceptors.response.use((response) => {
+      const setCookies = response.headers['set-cookie'];
+      if (Array.isArray(setCookies)) {
+        for (const rawCookie of setCookies) {
+          const [pair] = rawCookie.split(';');
+          const eqIdx = pair.indexOf('=');
+          if (eqIdx > 0) {
+            activeJar.set(pair.slice(0, eqIdx).trim(), pair.slice(eqIdx + 1).trim());
+          }
+        }
+      }
+      return response;
+    });
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+
+      // Unauthenticated browser receives 401
+      activeJar = anonJar;
+      await assert.rejects(
+        () => getTasks(),
+        (err) => {
+          assert.equal(
+            resolveTaskErrorMessage(err, {
+              serverError: 'Server error',
+              networkError: 'Network error',
+              fallbackError: 'Fallback error',
+            }),
+            'Authentication required. Please log in to continue.'
+          );
+          return true;
+        }
+      );
+
+      // Browser A (Alice) logs in and fetches only Alice's tasks
+      activeJar = aliceJar;
+      await loginUser({ email: 'alice@devflow.io', password: 'secret' });
+      const aliceTasks = await getTasks();
+      assert.deepEqual(
+        aliceTasks.map((t) => t.title),
+        ['Alice API architecture', 'Alice release notes']
+      );
+
+      // Browser B (Bob) logs in and fetches only Bob's tasks
+      activeJar = bobJar;
+      await loginUser({ email: 'bob@devflow.io', password: 'secret' });
+      const bobTasks = await getTasks();
+      assert.deepEqual(
+        bobTasks.map((t) => t.title),
+        ['Bob Crystal UI audit']
+      );
+
+      // Browser C (Carol) logs in with zero tasks and receives empty list
+      activeJar = carolJar;
+      await loginUser({ email: 'carol@devflow.io', password: 'secret' });
+      const carolTasks = await getTasks();
+      assert.deepEqual(carolTasks, []);
+
+      // Alice creates a new task; Alice receives it via GET /api/task, Bob remains isolated
+      activeJar = aliceJar;
+      await createTask({
+        title: 'Alice follow-up task',
+        description: 'Added after initial fetch',
+        checklist: [{ title: 'Verify isolation', isCompleted: false }],
+      });
+      const aliceUpdatedTasks = await getTasks();
+      assert.deepEqual(
+        aliceUpdatedTasks.map((t) => t.title),
+        ['Alice follow-up task', 'Alice API architecture', 'Alice release notes']
+      );
+
+      activeJar = bobJar;
+      const bobTasksAfterAliceCreate = await getTasks();
+      assert.deepEqual(
+        bobTasksAfterAliceCreate.map((t) => t.title),
+        ['Bob Crystal UI audit']
+      );
+
+      // Verify every GET /api/task request had exact URL /api/task with no user ID params
+      assert.equal(observedGetRequests.length, 6);
+      for (const reqInfo of observedGetRequests) {
+        assert.equal(reqInfo.method, 'GET');
+        assert.equal(reqInfo.url, '/api/task');
+      }
+      assert.equal(observedGetRequests[0].resolvedUserId, null);
+      assert.equal(observedGetRequests[1].resolvedUserId, 'usr_alice');
+      assert.equal(observedGetRequests[2].resolvedUserId, 'usr_bob');
+      assert.equal(observedGetRequests[3].resolvedUserId, 'usr_carol');
+      assert.equal(observedGetRequests[4].resolvedUserId, 'usr_alice');
+      assert.equal(observedGetRequests[5].resolvedUserId, 'usr_bob');
+    } finally {
+      apiClient.interceptors.request.eject(reqInterceptorId);
+      apiClient.interceptors.response.eject(resInterceptorId);
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('keeps taskService.ts decoupled from UI components, storage, and client-side business logic', async () => {
     const source = await fs.readFile(
       path.join(frontendRoot, 'src/services/taskService.ts'),
@@ -572,5 +1078,6 @@ describe('DevFlow task creation service', () => {
     assert.match(source, /from '\.\/apiClient'/);
     assert.equal(/from ['"]react['"]|react-router-dom|components\/|pages\/|context\/|i18n\//i.test(source), false);
     assert.equal(/document\.cookie|localStorage|sessionStorage/i.test(source), false);
+    assert.equal(/\b(userId|user_id|creator|owner)\b/i.test(source), false);
   });
 });

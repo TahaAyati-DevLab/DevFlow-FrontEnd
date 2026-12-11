@@ -83,6 +83,8 @@ export interface TaskItem {
   completed?: boolean;
   isCompleted?: boolean;
   status?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ActivityItem {

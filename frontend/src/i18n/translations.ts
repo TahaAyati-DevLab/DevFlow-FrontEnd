@@ -140,6 +140,11 @@ export interface TranslationDictionary {
     heading: string;
     createAction: string;
     checklistLabel: string;
+    loadingTitle: string;
+    loadingMessage: string;
+    errorTitle: string;
+    errorFallback: string;
+    networkError: string;
     empty: string;
     emptySearch: string;
     prioritySuffix: string;
@@ -395,6 +400,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       heading: 'My Tasks',
       createAction: 'Create Task',
       checklistLabel: 'Checklist',
+      loadingTitle: 'Loading tasks',
+      loadingMessage: 'Retrieving your tasks from the server...',
+      errorTitle: 'Unable to load tasks',
+      errorFallback: 'Unable to load tasks. Please try again.',
+      networkError:
+        'Unable to connect to the server. Please check your connection and try again.',
       empty: 'No tasks available.',
       emptySearch: 'No tasks match the current search.',
       prioritySuffix: 'priority',
@@ -649,6 +660,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       heading: 'کارهای من',
       createAction: 'ایجاد کار',
       checklistLabel: 'چک‌لیست',
+      loadingTitle: 'در حال بارگذاری کارها',
+      loadingMessage: 'در حال دریافت کارهای شما از سرور...',
+      errorTitle: 'خطا در بارگذاری کارها',
+      errorFallback: 'بارگذاری کارها ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError:
+        'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
       empty: 'کاری ثبت نشده است.',
       emptySearch: 'کاری مطابق جستجوی فعلی یافت نشد.',
       prioritySuffix: 'اولویت',
