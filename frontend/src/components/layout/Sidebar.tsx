@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
+import { endAuthenticatedSession } from '../../services/tokenRefreshService';
 import type { DashboardSection, UserProfile } from '../../types/dashboard';
 import { clearTransientLoginMessage } from '../../utils/transientAuthNotice';
 import { getInitials } from '../../utils/userDisplay';
@@ -80,6 +81,7 @@ export const Sidebar = memo(function Sidebar({
   );
 
   const handleSignOutClick = useCallback(() => {
+    endAuthenticatedSession();
     clearTransientLoginMessage();
   }, []);
 

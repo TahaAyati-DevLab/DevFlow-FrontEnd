@@ -1,4 +1,8 @@
-import axios, { type AxiosError, type AxiosInstance } from 'axios';
+import axios, {
+  type AxiosError,
+  type AxiosInstance,
+  type AxiosRequestConfig,
+} from 'axios';
 
 declare module 'axios' {
   export interface AxiosRequestConfig {
@@ -7,6 +11,19 @@ declare module 'axios' {
      * the global full-screen NotFoundPage view (e.g. login returning 404 for unknown user).
      */
     skipNotFoundInterceptor?: boolean;
+    /**
+     * When true, prevents HTTP 401 responses on this request from triggering
+     * automatic Access Token renewal (e.g. login, register, verify-email, refresh-token).
+     */
+    skipAuthRefresh?: boolean;
+    /**
+     * Internal flag ensuring an unauthorized request is retried at most once after renewal.
+     */
+    _retryAfterRefresh?: boolean;
+    /**
+     * Internal timestamp recorded when the request was dispatched.
+     */
+    _dispatchedAt?: number;
   }
 }
 
@@ -187,15 +204,90 @@ export function parseBackendError(error: unknown): ParsedBackendError {
   };
 }
 
+export interface AuthRefreshHooks {
+  shouldSkipRefresh?: (config?: AxiosRequestConfig) => boolean;
+  onProtectedResponseSuccess?: (config?: AxiosRequestConfig) => void;
+  refreshForUnauthorizedRequest?: (error: AxiosError) => Promise<boolean>;
+}
+
+let activeAuthRefreshHooks: AuthRefreshHooks | null = null;
+const attachedAuthRefreshInstances = new WeakSet<AxiosInstance>();
+
+/**
+ * Registers the centralized token refresh hooks invoked by Axios interceptors.
+ */
+export function registerAuthRefreshHooks(hooks: AuthRefreshHooks | null): void {
+  activeAuthRefreshHooks = hooks;
+}
+
+/**
+ * Attaches request/response interceptors that coordinate silent Access Token renewal on HTTP 401.
+ */
+export function attachAuthRefreshInterceptor(instance: AxiosInstance): AxiosInstance {
+  if (attachedAuthRefreshInstances.has(instance)) {
+    return instance;
+  }
+
+  attachedAuthRefreshInstances.add(instance);
+
+  instance.interceptors.request.use((config) => {
+    if (config._dispatchedAt === undefined) {
+      config._dispatchedAt = Date.now();
+    }
+    return config;
+  });
+
+  instance.interceptors.response.use(
+    (response) => {
+      if (
+        activeAuthRefreshHooks?.onProtectedResponseSuccess &&
+        !response.config?.skipAuthRefresh &&
+        !activeAuthRefreshHooks.shouldSkipRefresh?.(response.config)
+      ) {
+        activeAuthRefreshHooks.onProtectedResponseSuccess(response.config);
+      }
+      return response;
+    },
+    async (error: unknown) => {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.status === 401 &&
+        error.config &&
+        !error.config._retryAfterRefresh &&
+        !error.config.skipAuthRefresh &&
+        activeAuthRefreshHooks?.refreshForUnauthorizedRequest &&
+        !activeAuthRefreshHooks.shouldSkipRefresh?.(error.config)
+      ) {
+        const refreshed = await activeAuthRefreshHooks.refreshForUnauthorizedRequest(error);
+        if (refreshed && !error.config.signal?.aborted) {
+          const retryConfig: AxiosRequestConfig = {
+            ...error.config,
+            _retryAfterRefresh: true,
+            _dispatchedAt: Date.now(),
+            withCredentials: true,
+          };
+          return instance.request(retryConfig);
+        }
+      }
+
+      return Promise.reject(error);
+    }
+  );
+
+  return instance;
+}
+
 /**
  * Shared Axios client for DevFlow backend API calls.
  */
-export const apiClient = attachNotFoundInterceptor(
-  axios.create({
-    baseURL: '/api',
-    withCredentials: true,
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  })
+export const apiClient = attachAuthRefreshInterceptor(
+  attachNotFoundInterceptor(
+    axios.create({
+      baseURL: '/api',
+      withCredentials: true,
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    })
+  )
 );
