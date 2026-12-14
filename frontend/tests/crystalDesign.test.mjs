@@ -27,6 +27,8 @@ let createCategoryModalModule;
 let editCategoryModalModule;
 let deleteCategoryModalModule;
 let createTaskModalModule;
+let editTaskModalModule;
+let deleteTaskModalModule;
 let createMenuModule;
 
 describe('DevFlow Minimal Crystal Design System', () => {
@@ -74,6 +76,12 @@ describe('DevFlow Minimal Crystal Design System', () => {
     );
     createTaskModalModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/CreateTaskModal.tsx'
+    );
+    editTaskModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/EditTaskModal.tsx'
+    );
+    deleteTaskModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/DeleteTaskModal.tsx'
     );
     createMenuModule = await viteServer.ssrLoadModule('/src/components/layout/CreateMenu.tsx');
   });
@@ -347,6 +355,27 @@ describe('DevFlow Minimal Crystal Design System', () => {
     );
     assert.match(createTaskHtml, /df-modal cr-surface-elevated df-modal--task/);
     assert.match(createTaskHtml, /df-modal-input cr-input df-modal-textarea/);
+
+    const editTaskHtml = renderToStaticMarkup(
+      React.createElement(editTaskModalModule.EditTaskModal, {
+        task: { id: 't1', title: 'Ship UI', description: 'Details' },
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.match(editTaskHtml, /df-modal cr-surface-elevated df-modal--task/);
+    assert.match(editTaskHtml, /df-modal-input cr-input df-modal-textarea/);
+
+    const deleteTaskHtml = renderToStaticMarkup(
+      React.createElement(deleteTaskModalModule.DeleteTaskModal, {
+        task: { id: 't1', title: 'Ship UI' },
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.match(deleteTaskHtml, /df-modal cr-surface-elevated df-modal--danger/);
+    assert.match(deleteTaskHtml, /df-modal-submit cr-btn-primary df-modal-submit--danger/);
+
     assert.ok(createMenuModule.CreateMenu);
   });
 });

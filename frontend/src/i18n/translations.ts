@@ -139,6 +139,7 @@ export interface TranslationDictionary {
   tasksCard: {
     heading: string;
     createAction: string;
+    untitled: string;
     checklistLabel: string;
     loadingTitle: string;
     loadingMessage: string;
@@ -148,6 +149,8 @@ export interface TranslationDictionary {
     empty: string;
     emptySearch: string;
     prioritySuffix: string;
+    editAction: string;
+    deleteAction: string;
   };
   taskModal: {
     title: string;
@@ -165,6 +168,34 @@ export interface TranslationDictionary {
     cancel: string;
     submit: string;
     submitting: string;
+    errorFallback: string;
+    networkError: string;
+  };
+  editTaskModal: {
+    title: string;
+    closeLabel: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+    checklistLabel: string;
+    checklistPreservedNote: string;
+    cancel: string;
+    submit: string;
+    submitting: string;
+    notFoundError: string;
+    conflictError: string;
+    errorFallback: string;
+    networkError: string;
+  };
+  deleteTaskModal: {
+    title: string;
+    closeLabel: string;
+    confirmPrefix: string;
+    confirmSuffix: string;
+    cancel: string;
+    confirm: string;
+    deleting: string;
     errorFallback: string;
     networkError: string;
   };
@@ -219,6 +250,8 @@ export interface TranslationDictionary {
     categoryDeletedSuffix: string;
     taskCreatedPrefix: string;
     taskCreatedSuffix: string;
+    taskEditUnavailable: string;
+    taskDeleteUnavailable: string;
   };
   auth: {
     loginTitle: string;
@@ -399,6 +432,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     tasksCard: {
       heading: 'My Tasks',
       createAction: 'Create Task',
+      untitled: 'Untitled Task',
       checklistLabel: 'Checklist',
       loadingTitle: 'Loading tasks',
       loadingMessage: 'Retrieving your tasks from the server...',
@@ -409,6 +443,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       empty: 'No tasks available.',
       emptySearch: 'No tasks match the current search.',
       prioritySuffix: 'priority',
+      editAction: 'Edit task',
+      deleteAction: 'Delete task',
     },
     taskModal: {
       title: 'Create Task',
@@ -427,6 +463,36 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'Create Task',
       submitting: 'Creating...',
       errorFallback: 'Unable to create task. Please try again.',
+      networkError:
+        'Unable to connect to the server. Please check your connection and try again.',
+    },
+    editTaskModal: {
+      title: 'Edit Task',
+      closeLabel: 'Close modal',
+      titleLabel: 'Title',
+      titlePlaceholder: 'e.g. Implement API integration',
+      descriptionLabel: 'Description',
+      descriptionPlaceholder: 'Add details, context, or acceptance notes...',
+      checklistLabel: 'Checklist',
+      checklistPreservedNote: 'Existing checklist items are preserved unchanged.',
+      cancel: 'Cancel',
+      submit: 'Save Changes',
+      submitting: 'Saving...',
+      notFoundError: 'Task not found. It may have been deleted.',
+      conflictError: 'A task with this title already exists.',
+      errorFallback: 'Unable to update task. Please try again.',
+      networkError:
+        'Unable to connect to the server. Please check your connection and try again.',
+    },
+    deleteTaskModal: {
+      title: 'Delete Task',
+      closeLabel: 'Close modal',
+      confirmPrefix: 'Are you sure you want to delete "',
+      confirmSuffix: '"? This action cannot be undone.',
+      cancel: 'Cancel',
+      confirm: 'Delete Task',
+      deleting: 'Deleting...',
+      errorFallback: 'Unable to delete task. Please try again.',
       networkError:
         'Unable to connect to the server. Please check your connection and try again.',
     },
@@ -481,6 +547,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryDeletedSuffix: '" deleted.',
       taskCreatedPrefix: 'Task "',
       taskCreatedSuffix: '" created.',
+      taskEditUnavailable: 'Task editing will be available in an upcoming update.',
+      taskDeleteUnavailable: 'Task deletion will be available in an upcoming update.',
     },
     auth: {
       loginTitle: 'Welcome back',
@@ -659,6 +727,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
     tasksCard: {
       heading: 'کارهای من',
       createAction: 'ایجاد کار',
+      untitled: 'کار بدون عنوان',
       checklistLabel: 'چک‌لیست',
       loadingTitle: 'در حال بارگذاری کارها',
       loadingMessage: 'در حال دریافت کارهای شما از سرور...',
@@ -669,6 +738,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       empty: 'کاری ثبت نشده است.',
       emptySearch: 'کاری مطابق جستجوی فعلی یافت نشد.',
       prioritySuffix: 'اولویت',
+      editAction: 'ویرایش کار',
+      deleteAction: 'حذف کار',
     },
     taskModal: {
       title: 'ایجاد کار',
@@ -687,6 +758,36 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       submit: 'ایجاد کار',
       submitting: 'در حال ایجاد...',
       errorFallback: 'ایجاد کار ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError:
+        'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+    },
+    editTaskModal: {
+      title: 'ویرایش کار',
+      closeLabel: 'بستن پنجره',
+      titleLabel: 'عنوان',
+      titlePlaceholder: 'مثلاً پیاده‌سازی اتصال API',
+      descriptionLabel: 'توضیحات',
+      descriptionPlaceholder: 'جزئیات یا توضیحات کار را بنویسید...',
+      checklistLabel: 'چک‌لیست',
+      checklistPreservedNote: 'موارد فعلی چک‌لیست بدون تغییر حفظ می‌شوند.',
+      cancel: 'انصراف',
+      submit: 'ذخیره تغییرات',
+      submitting: 'در حال ذخیره...',
+      notFoundError: 'کار مورد نظر یافت نشد. ممکن است قبلاً حذف شده باشد.',
+      conflictError: 'کار دیگری با این عنوان از قبل وجود دارد.',
+      errorFallback: 'به‌روزرسانی کار ناموفق بود. لطفاً دوباره تلاش کنید.',
+      networkError:
+        'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+    },
+    deleteTaskModal: {
+      title: 'حذف کار',
+      closeLabel: 'بستن پنجره',
+      confirmPrefix: 'آیا از حذف کار «',
+      confirmSuffix: '» مطمئن هستید؟ این عملیات قابل بازگشت نیست.',
+      cancel: 'انصراف',
+      confirm: 'حذف کار',
+      deleting: 'در حال حذف...',
+      errorFallback: 'حذف کار ناموفق بود. لطفاً دوباره تلاش کنید.',
       networkError:
         'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
     },
@@ -741,6 +842,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryDeletedSuffix: '» حذف شد.',
       taskCreatedPrefix: 'کار «',
       taskCreatedSuffix: '» ایجاد شد.',
+      taskEditUnavailable: 'ویرایش کار در به‌روزرسانی بعدی فعال خواهد شد.',
+      taskDeleteUnavailable: 'حذف کار در به‌روزرسانی بعدی فعال خواهد شد.',
     },
     auth: {
       loginTitle: 'خوش آمدید',

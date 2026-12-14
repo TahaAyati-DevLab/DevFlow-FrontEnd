@@ -1,8 +1,21 @@
 import { memo } from 'react';
-import { AlertCircle, Check, Loader2, Plus, RefreshCw } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
-import type { TaskChecklistDisplayItem, TaskItem } from '../../types/dashboard';
+import type { TaskItem } from '../../types/dashboard';
 import { formatRatio, toLocalizedDigits } from '../../utils/formatLocale';
+import {
+  getTaskDisplayId,
+  getTaskDisplayTitle,
+  normalizeDisplayChecklist,
+} from '../../utils/taskDisplay';
 
 export interface UpcomingTasksCardProps {
   tasks: TaskItem[];
@@ -10,50 +23,12 @@ export interface UpcomingTasksCardProps {
   errorMessage?: string | null;
   onRetry?: () => void;
   onToggleTask?: (taskId: string) => void;
+  onRequestEdit?: (task: TaskItem) => void;
+  onRequestDelete?: (task: TaskItem) => void;
+  editingTaskId?: string | null;
+  deletingTaskId?: string | null;
   onCreateTask?: () => void;
   emptyMessage?: string;
-}
-
-interface NormalizedChecklistDisplay {
-  id?: string;
-  title: string;
-  isCompleted: boolean;
-}
-
-function normalizeDisplayChecklist(
-  checklist?: Array<string | TaskChecklistDisplayItem>
-): NormalizedChecklistDisplay[] {
-  if (!Array.isArray(checklist)) return [];
-
-  const normalized: NormalizedChecklistDisplay[] = [];
-  for (const item of checklist) {
-    if (typeof item === 'string') {
-      const title = item.trim();
-      if (title) {
-        normalized.push({ title, isCompleted: false });
-      }
-      continue;
-    }
-
-    if (!item || typeof item !== 'object') continue;
-    const rawTitle = item.title ?? item.text ?? item.label;
-    const title = typeof rawTitle === 'string' ? rawTitle.trim() : '';
-    if (!title) continue;
-
-    const isCompleted = Boolean(
-      item.isCompleted ?? item.completed ?? item.done
-    );
-    const id =
-      typeof item.id === 'string'
-        ? item.id
-        : typeof item._id === 'string'
-          ? item._id
-          : undefined;
-
-    normalized.push({ id, title, isCompleted });
-  }
-
-  return normalized;
 }
 
 export const UpcomingTasksCard = memo(function UpcomingTasksCard({
@@ -62,11 +37,16 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   errorMessage = null,
   onRetry,
   onToggleTask,
+  onRequestEdit,
+  onRequestDelete,
+  editingTaskId = null,
+  deletingTaskId = null,
   onCreateTask,
   emptyMessage,
 }: UpcomingTasksCardProps) {
   const { language, t } = usePreferences();
   const resolvedEmptyMessage = emptyMessage ?? t.tasksCard.empty;
+  const isActionLocked = Boolean(editingTaskId || deletingTaskId);
 
   return (
     <section className="df-card cr-surface" aria-labelledby="upcoming-tasks-heading">
@@ -129,7 +109,9 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
       ) : tasks.length > 0 ? (
         <ul className="df-task-list">
           {tasks.map((task, index) => {
-            const taskId = task.id || task._id || `task-${index}`;
+            const actualTaskId = getTaskDisplayId(task);
+            const taskId = actualTaskId ?? `task-${index}`;
+            const displayTitle = getTaskDisplayTitle(task, t.tasksCard.untitled);
             const isCompleted = Boolean(task.completed ?? task.isCompleted);
             const description =
               typeof task.description === 'string' ? task.description.trim() : '';
@@ -147,6 +129,16 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
               task.priority === 'high' ||
               task.priority === 'medium' ||
               task.priority === 'low';
+            const isThisEditing = Boolean(
+              actualTaskId && editingTaskId === actualTaskId
+            );
+            const isThisDeleting = Boolean(
+              actualTaskId && deletingTaskId === actualTaskId
+            );
+            const isActionDisabled = isActionLocked || !actualTaskId;
+            const hasTrailingSlot = Boolean(
+              hasPriority || onRequestEdit || onRequestDelete
+            );
 
             return (
               <li key={taskId} className="df-task-row cr-surface-recessed">
@@ -226,11 +218,65 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
                   )}
                 </div>
 
-                {hasPriority && (
-                  <span
-                    className={`df-priority-dot df-priority-dot--${task.priority}`}
-                    title={`${task.priority} ${t.tasksCard.prioritySuffix}`}
-                  />
+                {hasTrailingSlot && (
+                  <div className="df-task-actions">
+                    {hasPriority && (
+                      <span
+                        className={`df-priority-dot df-priority-dot--${task.priority}`}
+                        title={`${task.priority} ${t.tasksCard.prioritySuffix}`}
+                      />
+                    )}
+                    {onRequestEdit && (
+                      <button
+                        type="button"
+                        className="df-task-edit-btn cr-control"
+                        onClick={() => {
+                          if (!isActionDisabled) {
+                            onRequestEdit(task);
+                          }
+                        }}
+                        disabled={isActionDisabled}
+                        aria-label={`${t.tasksCard.editAction}: ${displayTitle}`}
+                        aria-busy={isThisEditing}
+                        title={t.tasksCard.editAction}
+                      >
+                        {isThisEditing ? (
+                          <Loader2
+                            size={14}
+                            className="df-state-spinner"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Pencil size={14} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                    {onRequestDelete && (
+                      <button
+                        type="button"
+                        className="df-task-delete-btn cr-control"
+                        onClick={() => {
+                          if (!isActionDisabled) {
+                            onRequestDelete(task);
+                          }
+                        }}
+                        disabled={isActionDisabled}
+                        aria-label={`${t.tasksCard.deleteAction}: ${displayTitle}`}
+                        aria-busy={isThisDeleting}
+                        title={t.tasksCard.deleteAction}
+                      >
+                        {isThisDeleting ? (
+                          <Loader2
+                            size={14}
+                            className="df-state-spinner"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Trash2 size={14} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 )}
               </li>
             );

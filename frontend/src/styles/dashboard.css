@@ -435,7 +435,9 @@
 }
 
 .df-category-edit-btn,
-.df-category-delete-btn {
+.df-category-delete-btn,
+.df-task-edit-btn,
+.df-task-delete-btn {
   width: 28px;
   height: 28px;
   border-radius: 4px;
@@ -448,27 +450,31 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .df-category-edit-btn:hover:not(:disabled) {
+  .df-category-edit-btn:hover:not(:disabled),
+  .df-task-edit-btn:hover:not(:disabled) {
     color: var(--df-blue-light);
     background-color: var(--df-info-bg);
     border-color: var(--df-info-border);
   }
 
-  .df-category-delete-btn:hover:not(:disabled) {
+  .df-category-delete-btn:hover:not(:disabled),
+  .df-task-delete-btn:hover:not(:disabled) {
     color: var(--df-error);
     background-color: var(--df-error-bg);
     border-color: var(--df-error-border);
   }
 }
 
-.df-category-edit-btn:focus-visible {
+.df-category-edit-btn:focus-visible,
+.df-task-edit-btn:focus-visible {
   outline: 2px solid var(--df-blue-light);
   outline-offset: 2px;
   color: var(--df-blue-light);
   border-color: var(--df-info-border);
 }
 
-.df-category-delete-btn:focus-visible {
+.df-category-delete-btn:focus-visible,
+.df-task-delete-btn:focus-visible {
   outline: 2px solid var(--df-error);
   outline-offset: 2px;
   color: var(--df-error);
@@ -476,7 +482,9 @@
 }
 
 .df-category-edit-btn:disabled,
-.df-category-delete-btn:disabled {
+.df-category-delete-btn:disabled,
+.df-task-edit-btn:disabled,
+.df-task-delete-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -1079,12 +1087,25 @@
   color: var(--df-text-muted);
 }
 
+.df-task-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
 .df-priority-dot {
   width: 7px;
   height: 7px;
   margin-top: 7px;
   transform: rotate(45deg);
   flex-shrink: 0;
+}
+
+.df-task-actions .df-priority-dot {
+  margin-top: 0;
+  margin-inline-end: 0.12rem;
 }
 
 .df-priority-dot--high {
@@ -1930,6 +1951,16 @@
   color: var(--df-text-muted);
 }
 
+.df-task-checklist--readonly {
+  margin-top: 0;
+}
+
+.df-task-checklist-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--df-text-muted);
+}
+
 .df-modal-error {
   display: flex;
   align-items: flex-start;
@@ -2111,6 +2142,12 @@
   .df-modal-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+
+  .df-task-edit-btn,
+  .df-task-delete-btn {
+    width: 32px;
+    height: 32px;
   }
 }
 

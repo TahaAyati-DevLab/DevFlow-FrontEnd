@@ -13,11 +13,14 @@ let viteServer;
 let apiClientModule;
 let taskServiceModule;
 let createTaskModalModule;
+let editTaskModalModule;
+let deleteTaskModalModule;
 let upcomingTasksCardModule;
 let welcomeOverviewCardModule;
 let createMenuModule;
 let translationsModule;
 let preferencesContextModule;
+let taskDisplayModule;
 
 describe('DevFlow Create Task UI & end-to-end flow', () => {
   before(async () => {
@@ -33,6 +36,12 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     createTaskModalModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/CreateTaskModal.tsx'
     );
+    editTaskModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/EditTaskModal.tsx'
+    );
+    deleteTaskModalModule = await viteServer.ssrLoadModule(
+      '/src/components/dashboard/DeleteTaskModal.tsx'
+    );
     upcomingTasksCardModule = await viteServer.ssrLoadModule(
       '/src/components/dashboard/UpcomingTasksCard.tsx'
     );
@@ -46,6 +55,7 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     preferencesContextModule = await viteServer.ssrLoadModule(
       '/src/context/preferencesContext.ts'
     );
+    taskDisplayModule = await viteServer.ssrLoadModule('/src/utils/taskDisplay.ts');
   });
 
   after(async () => {
@@ -407,5 +417,257 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       'utf8'
     );
     assert.match(dashboardCss, /\.df-state-card--tasks/);
+  });
+
+  it('renders Edit and Delete actions on main Tasks only, populates EditTaskModal with preserved read-only checklist, renders DeleteTaskModal confirmation, and wires DashboardPage UI', async () => {
+    const { UpcomingTasksCard } = upcomingTasksCardModule;
+    const { EditTaskModal } = editTaskModalModule;
+    const { DeleteTaskModal } = deleteTaskModalModule;
+    const { PreferencesContext } = preferencesContextModule;
+    const { TRANSLATIONS } = translationsModule;
+    const { getTaskDisplayId, getTaskDisplayTitle, normalizeDisplayChecklist } =
+      taskDisplayModule;
+
+    // Pure task display helpers
+    assert.equal(getTaskDisplayId({ id: '6753abc123def45678900001' }), '6753abc123def45678900001');
+    assert.equal(getTaskDisplayId({ id: '', _id: '6753abc123def45678900002' }), '6753abc123def45678900002');
+    assert.equal(getTaskDisplayId({ id: '   ' }), undefined);
+    assert.equal(getTaskDisplayTitle({ title: '  Task A  ' }, 'Fallback'), 'Task A');
+    assert.equal(getTaskDisplayTitle({ title: '   ' }, 'Fallback'), 'Fallback');
+    assert.deepEqual(
+      normalizeDisplayChecklist([
+        'Step 1',
+        { _id: 'c2', title: 'Step 2', isCompleted: true },
+        { text: '  ' },
+      ]),
+      [
+        { title: 'Step 1', isCompleted: false },
+        { id: 'c2', title: 'Step 2', isCompleted: true },
+      ]
+    );
+
+    const sampleTasks = [
+      {
+        id: '6753abc123def45678900001',
+        title: 'Finalize API docs',
+        description: 'Document endpoint payloads',
+        checklist: [
+          { id: 'c1', title: 'Draft request schema', isCompleted: false },
+          { id: 'c2', title: 'Review examples', isCompleted: true },
+        ],
+        priority: 'high',
+        completed: false,
+      },
+      {
+        id: '',
+        title: 'Task without ID',
+        completed: false,
+      },
+    ];
+
+    const cardHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onRequestEdit: () => {},
+        onRequestDelete: () => {},
+      })
+    );
+
+    assert.match(cardHtml, /df-task-actions/);
+    assert.match(cardHtml, /df-task-edit-btn/);
+    assert.match(cardHtml, /df-task-delete-btn/);
+    assert.match(cardHtml, /aria-label="Edit task: Finalize API docs"/);
+    assert.match(cardHtml, /aria-label="Delete task: Finalize API docs"/);
+    assert.match(cardHtml, /df-priority-dot--high/);
+    // Checklist items remain read-only with no edit or delete buttons
+    const editButtons = cardHtml.match(/df-task-edit-btn/g) ?? [];
+    const deleteButtons = cardHtml.match(/df-task-delete-btn/g) ?? [];
+    assert.equal(editButtons.length, 2, 'Edit button must render once per main Task, never per checklist item');
+    assert.equal(deleteButtons.length, 2, 'Delete button must render once per main Task, never per checklist item');
+    // Task without ID disables main task edit/delete actions
+    assert.match(
+      cardHtml,
+      /aria-label="Edit task: Task without ID"[^>]*disabled=""|disabled=""[^>]*aria-label="Edit task: Task without ID"/
+    );
+    assert.match(
+      cardHtml,
+      /aria-label="Delete task: Task without ID"[^>]*disabled=""|disabled=""[^>]*aria-label="Delete task: Task without ID"/
+    );
+
+    // Busy lock state when editing or deleting a specific task
+    const busyEditHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onRequestEdit: () => {},
+        onRequestDelete: () => {},
+        editingTaskId: '6753abc123def45678900001',
+      })
+    );
+    assert.match(
+      busyEditHtml,
+      /aria-label="Edit task: Finalize API docs"[^>]*aria-busy="true"/
+    );
+    assert.match(
+      busyEditHtml,
+      /aria-label="Edit task: Finalize API docs"[^>]*disabled=""|disabled=""[^>]*aria-label="Edit task: Finalize API docs"/
+    );
+
+    // Persian localization check for main Task actions
+    const faCardHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(UpcomingTasksCard, {
+          tasks: [sampleTasks[0]],
+          onRequestEdit: () => {},
+          onRequestDelete: () => {},
+        })
+      )
+    );
+    assert.match(faCardHtml, /ویرایش کار: Finalize API docs/);
+    assert.match(faCardHtml, /حذف کار: Finalize API docs/);
+
+    // EditTaskModal closed & open states
+    const closedEditHtml = renderToStaticMarkup(
+      React.createElement(EditTaskModal, {
+        task: null,
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.equal(closedEditHtml, '');
+
+    const openEditHtml = renderToStaticMarkup(
+      React.createElement(EditTaskModal, {
+        task: sampleTasks[0],
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.match(openEditHtml, /role="dialog"/);
+    assert.match(openEditHtml, /aria-modal="true"/);
+    assert.match(openEditHtml, /df-modal--task/);
+    assert.match(openEditHtml, />Edit Task</);
+    assert.match(openEditHtml, /name="title"[^>]*value="Finalize API docs"|value="Finalize API docs"[^>]*name="title"/);
+    assert.match(openEditHtml, /<textarea[^>]*name="description"[^>]*>Document endpoint payloads<\/textarea>/);
+    assert.match(openEditHtml, /df-task-checklist--readonly/);
+    assert.match(openEditHtml, /Draft request schema/);
+    assert.match(openEditHtml, /Review examples/);
+    assert.match(openEditHtml, /1\/2/);
+    assert.match(openEditHtml, /Existing checklist items are preserved unchanged\./);
+    assert.match(openEditHtml, />Save Changes</);
+    assert.match(openEditHtml, />Cancel</);
+    // EditTaskModal must NOT allow adding, editing, toggling, or deleting checklist items
+    assert.equal(/name="checklistItem"/.test(openEditHtml), false);
+    assert.equal(/df-task-checklist-add-btn/.test(openEditHtml), false);
+    assert.equal(/df-task-modal-checklist-remove/.test(openEditHtml), false);
+    assert.equal(/df-task-modal-checklist-item-input/.test(openEditHtml), false);
+    assert.equal(/role="checkbox"/.test(openEditHtml), false);
+    assert.equal((openEditHtml.match(/<input\b/g) ?? []).length, 1);
+
+    // EditTaskModal with no checklist omits checklist preview section
+    const noChecklistEditHtml = renderToStaticMarkup(
+      React.createElement(EditTaskModal, {
+        task: { id: 't_empty', title: 'Simple task', description: '' },
+        onClose: () => {},
+        onSubmit: async () => {},
+      })
+    );
+    assert.equal(/df-task-checklist--readonly/.test(noChecklistEditHtml), false);
+
+    // DeleteTaskModal closed & open states
+    const closedDeleteHtml = renderToStaticMarkup(
+      React.createElement(DeleteTaskModal, {
+        task: null,
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.equal(closedDeleteHtml, '');
+
+    const openDeleteHtml = renderToStaticMarkup(
+      React.createElement(DeleteTaskModal, {
+        task: sampleTasks[0],
+        onClose: () => {},
+        onConfirm: async () => {},
+      })
+    );
+    assert.match(openDeleteHtml, /role="dialog"/);
+    assert.match(openDeleteHtml, /aria-modal="true"/);
+    assert.match(openDeleteHtml, /df-modal--danger/);
+    assert.match(openDeleteHtml, /df-modal-submit--danger/);
+    assert.match(openDeleteHtml, />Delete Task</);
+    assert.match(openDeleteHtml, /Finalize API docs/);
+    assert.match(openDeleteHtml, />Cancel</);
+    assert.equal(/<input\b/i.test(openDeleteHtml), false);
+
+    assert.ok(TRANSLATIONS.en.editTaskModal.submit);
+    assert.ok(TRANSLATIONS.fa.editTaskModal.submit);
+    assert.ok(TRANSLATIONS.en.deleteTaskModal.confirm);
+    assert.ok(TRANSLATIONS.fa.deleteTaskModal.confirm);
+    assert.ok(TRANSLATIONS.en.states.taskEditUnavailable);
+    assert.ok(TRANSLATIONS.fa.states.taskEditUnavailable);
+    assert.ok(TRANSLATIONS.en.states.taskDeleteUnavailable);
+    assert.ok(TRANSLATIONS.fa.states.taskDeleteUnavailable);
+
+    // DashboardPage wiring & UI-only requirement checks (no backend task edit/delete API calls yet)
+    const dashboardPageSource = await fs.readFile(
+      path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    assert.match(dashboardPageSource, /EditTaskModal/);
+    assert.match(dashboardPageSource, /DeleteTaskModal/);
+    assert.match(dashboardPageSource, /handleRequestEditTask/);
+    assert.match(dashboardPageSource, /handleRequestDeleteTask/);
+    assert.equal(
+      (dashboardPageSource.match(/onRequestEdit=\{handleRequestEditTask\}/g) ?? []).length,
+      2,
+      'DashboardPage must wire onRequestEdit to both Overview and Tasks views'
+    );
+    assert.equal(
+      (dashboardPageSource.match(/onRequestDelete=\{handleRequestDeleteTask\}/g) ?? []).length,
+      2,
+      'DashboardPage must wire onRequestDelete to both Overview and Tasks views'
+    );
+
+    const taskServiceSource = await fs.readFile(
+      path.join(frontendRoot, 'src/services/taskService.ts'),
+      'utf8'
+    );
+    assert.equal(
+      /apiClient\.(put|patch|delete)/.test(taskServiceSource),
+      false,
+      'Backend task edit/delete API requests must not be added yet'
+    );
+
+    const editTaskModalSource = await fs.readFile(
+      path.join(frontendRoot, 'src/components/dashboard/EditTaskModal.tsx'),
+      'utf8'
+    );
+    const deleteTaskModalSource = await fs.readFile(
+      path.join(frontendRoot, 'src/components/dashboard/DeleteTaskModal.tsx'),
+      'utf8'
+    );
+    for (const src of [editTaskModalSource, deleteTaskModalSource]) {
+      assert.equal(/apiClient|\bfetch\(|axios\.(put|patch|delete|post)/.test(src), false);
+    }
+
+    const dashboardCss = await fs.readFile(
+      path.join(frontendRoot, 'src/styles/dashboard.css'),
+      'utf8'
+    );
+    assert.match(dashboardCss, /\.df-task-actions/);
+    assert.match(dashboardCss, /\.df-task-edit-btn/);
+    assert.match(dashboardCss, /\.df-task-delete-btn/);
+    assert.match(dashboardCss, /\.df-task-checklist--readonly/);
   });
 });

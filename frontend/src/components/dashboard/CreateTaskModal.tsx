@@ -8,6 +8,7 @@ import {
   type ChangeEvent,
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
 import axios from 'axios';
 import {
@@ -24,13 +25,44 @@ import { useModalDialog } from '../../hooks/useModalDialog';
 import {
   resolveTaskErrorMessage,
   type CreateTaskPayload,
+  type TaskErrorMessages,
 } from '../../services/taskService';
-import { formatNumber } from '../../utils/formatLocale';
+import { formatNumber, formatRatio } from '../../utils/formatLocale';
+import type { NormalizedChecklistDisplay } from '../../utils/taskDisplay';
 
 export interface CreateTaskModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (payload: CreateTaskPayload) => Promise<void>;
+}
+
+export interface EditTaskFormPayload {
+  title: string;
+  description: string;
+}
+
+export interface TaskFormModalProps {
+  mode: 'create' | 'edit';
+  initialTitle?: string;
+  initialDescription?: string;
+  readOnlyChecklist?: readonly NormalizedChecklistDisplay[];
+  icon: ReactNode;
+  dialogTitle: string;
+  closeLabel: string;
+  titleLabel: string;
+  titlePlaceholder: string;
+  descriptionLabel: string;
+  descriptionPlaceholder: string;
+  checklistLabel: string;
+  checklistPreservedNote?: string;
+  cancelLabel: string;
+  submitLabel: string;
+  submittingLabel: string;
+  errorMessages: TaskErrorMessages;
+  fallbackFocusSelector?: string;
+  onClose: () => void;
+  onCreateSubmit?: (payload: CreateTaskPayload) => Promise<void>;
+  onEditSubmit?: (payload: EditTaskFormPayload) => Promise<void>;
 }
 
 interface DraftChecklistItem {
@@ -41,10 +73,32 @@ interface DraftChecklistItem {
 
 const TASK_MODAL_ICON = <ListPlus size={16} />;
 
-function CreateTaskDialog({
+/**
+ * Reusable Minimal Crystal dialog for creating a task or editing a task's title and description.
+ */
+export function TaskFormModal({
+  mode,
+  initialTitle = '',
+  initialDescription = '',
+  readOnlyChecklist = [],
+  icon,
+  dialogTitle,
+  closeLabel,
+  titleLabel,
+  titlePlaceholder,
+  descriptionLabel,
+  descriptionPlaceholder,
+  checklistLabel,
+  checklistPreservedNote,
+  cancelLabel,
+  submitLabel,
+  submittingLabel,
+  errorMessages,
+  fallbackFocusSelector,
   onClose,
-  onSubmit,
-}: Omit<CreateTaskModalProps, 'isOpen'>) {
+  onCreateSubmit,
+  onEditSubmit,
+}: TaskFormModalProps) {
   const { language, t } = usePreferences();
 
   const dialogTitleId = useId();
@@ -61,21 +115,12 @@ function CreateTaskDialog({
   const errorFocusTimerRef = useRef<number | null>(null);
   const checklistCounterRef = useRef(0);
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(initialTitle);
+  const [description, setDescription] = useState(initialDescription);
   const [checklistItems, setChecklistItems] = useState<DraftChecklistItem[]>([]);
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const errorMessages = useMemo(
-    () => ({
-      serverError: t.states.errorServer,
-      networkError: t.taskModal.networkError,
-      fallbackError: t.taskModal.errorFallback,
-    }),
-    [t.states.errorServer, t.taskModal.errorFallback, t.taskModal.networkError]
-  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -92,7 +137,7 @@ function CreateTaskDialog({
     initialFocusRef: titleInputRef,
     isBusyRef: isSubmittingRef,
     onClose,
-    fallbackFocusSelector: '.df-create-trigger',
+    fallbackFocusSelector,
   });
 
   const handleTitleChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
@@ -117,7 +162,7 @@ function CreateTaskDialog({
   );
 
   const handleAddChecklistItem = useCallback(() => {
-    if (isSubmittingRef.current) return;
+    if (mode !== 'create' || isSubmittingRef.current) return;
     const trimmedItem = newChecklistTitle.trim();
     if (!trimmedItem) return;
 
@@ -135,7 +180,7 @@ function CreateTaskDialog({
     setNewChecklistTitle('');
     setErrorMessage(null);
     checklistInputRef.current?.focus();
-  }, [newChecklistTitle]);
+  }, [mode, newChecklistTitle]);
 
   const handleChecklistInputKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -148,17 +193,17 @@ function CreateTaskDialog({
   );
 
   const handleToggleChecklistItem = useCallback((itemId: string) => {
-    if (isSubmittingRef.current) return;
+    if (mode !== 'create' || isSubmittingRef.current) return;
     setChecklistItems((prev) =>
       prev.map((item) =>
         item.id === itemId ? { ...item, isCompleted: !item.isCompleted } : item
       )
     );
-  }, []);
+  }, [mode]);
 
   const handleChecklistItemTitleChange = useCallback(
     (itemId: string, nextTitle: string) => {
-      if (isSubmittingRef.current) return;
+      if (mode !== 'create' || isSubmittingRef.current) return;
       setChecklistItems((prev) =>
         prev.map((item) =>
           item.id === itemId ? { ...item, title: nextTitle } : item
@@ -166,13 +211,13 @@ function CreateTaskDialog({
       );
       setErrorMessage(null);
     },
-    []
+    [mode]
   );
 
   const handleRemoveChecklistItem = useCallback((itemId: string) => {
-    if (isSubmittingRef.current) return;
+    if (mode !== 'create' || isSubmittingRef.current) return;
     setChecklistItems((prev) => prev.filter((item) => item.id !== itemId));
-  }, []);
+  }, [mode]);
 
   const handleCancel = useCallback(() => {
     if (isSubmittingRef.current) return;
@@ -187,19 +232,31 @@ function CreateTaskDialog({
     isSubmittingRef.current = true;
     setIsSubmitting(true);
 
-    const payload: CreateTaskPayload = {
-      title: title.trim(),
-      description: description.trim(),
-      checklist: checklistItems
-        .map((item) => ({
-          title: item.title.trim(),
-          isCompleted: item.isCompleted,
-        }))
-        .filter((item) => item.title.length > 0),
-    };
-
     try {
-      await onSubmit(payload);
+      if (mode === 'edit') {
+        if (!onEditSubmit) {
+          throw new Error(errorMessages.fallbackError);
+        }
+        await onEditSubmit({
+          title: title.trim(),
+          description: description.trim(),
+        });
+      } else {
+        if (!onCreateSubmit) {
+          throw new Error(errorMessages.fallbackError);
+        }
+        await onCreateSubmit({
+          title: title.trim(),
+          description: description.trim(),
+          checklist: checklistItems
+            .map((item) => ({
+              title: item.title.trim(),
+              isCompleted: item.isCompleted,
+            }))
+            .filter((item) => item.title.length > 0),
+        });
+      }
+
       if (isMountedRef.current) {
         isSubmittingRef.current = false;
         setIsSubmitting(false);
@@ -238,6 +295,9 @@ function CreateTaskDialog({
 
   const isSubmitDisabled = isSubmitting || title.trim().length === 0;
   const isAddDisabled = isSubmitting || newChecklistTitle.trim().length === 0;
+  const completedReadOnlyCount = readOnlyChecklist.filter(
+    (item) => item.isCompleted
+  ).length;
 
   return (
     <div
@@ -259,10 +319,10 @@ function CreateTaskDialog({
         <div className="df-modal-header">
           <div className="df-modal-title-wrap">
             <span className="df-modal-icon-badge cr-facet-badge" aria-hidden="true">
-              {TASK_MODAL_ICON}
+              {icon}
             </span>
             <h2 id={dialogTitleId} className="df-modal-title">
-              {t.taskModal.title}
+              {dialogTitle}
             </h2>
           </div>
 
@@ -271,7 +331,7 @@ function CreateTaskDialog({
             className="df-modal-close"
             onClick={handleCancel}
             disabled={isSubmitting}
-            aria-label={t.taskModal.closeLabel}
+            aria-label={closeLabel}
           >
             <X size={17} aria-hidden="true" />
           </button>
@@ -280,7 +340,7 @@ function CreateTaskDialog({
         <form className="df-modal-form" onSubmit={handleSubmit} noValidate>
           <div className="df-modal-field">
             <label htmlFor={titleInputId} className="df-modal-label">
-              {t.taskModal.titleLabel}
+              {titleLabel}
             </label>
             <input
               ref={titleInputRef}
@@ -290,7 +350,7 @@ function CreateTaskDialog({
               className={`df-modal-input cr-input${errorMessage ? ' df-modal-input--error' : ''}`}
               value={title}
               onChange={handleTitleChange}
-              placeholder={t.taskModal.titlePlaceholder}
+              placeholder={titlePlaceholder}
               disabled={isSubmitting}
               aria-invalid={Boolean(errorMessage)}
               aria-describedby={errorMessage ? errorId : undefined}
@@ -300,7 +360,7 @@ function CreateTaskDialog({
 
           <div className="df-modal-field">
             <label htmlFor={descriptionInputId} className="df-modal-label">
-              {t.taskModal.descriptionLabel}
+              {descriptionLabel}
             </label>
             <textarea
               id={descriptionInputId}
@@ -309,99 +369,143 @@ function CreateTaskDialog({
               className="df-modal-input cr-input df-modal-textarea"
               value={description}
               onChange={handleDescriptionChange}
-              placeholder={t.taskModal.descriptionPlaceholder}
+              placeholder={descriptionPlaceholder}
               disabled={isSubmitting}
             />
           </div>
 
-          <div className="df-modal-field">
-            <div className="df-task-checklist-header">
-              <label htmlFor={checklistInputId} className="df-modal-label">
-                {t.taskModal.checklistLabel}
-              </label>
-              <span className="df-section-count-pill">
-                {formatNumber(checklistItems.length, language)}
-              </span>
+          {mode === 'create' ? (
+            <div className="df-modal-field">
+              <div className="df-task-checklist-header">
+                <label htmlFor={checklistInputId} className="df-modal-label">
+                  {checklistLabel}
+                </label>
+                <span className="df-section-count-pill">
+                  {formatNumber(checklistItems.length, language)}
+                </span>
+              </div>
+
+              <div className="df-task-checklist-add-row">
+                <input
+                  ref={checklistInputRef}
+                  id={checklistInputId}
+                  name="checklistItem"
+                  type="text"
+                  className="df-modal-input cr-input df-task-checklist-input"
+                  value={newChecklistTitle}
+                  onChange={handleNewChecklistChange}
+                  onKeyDown={handleChecklistInputKeyDown}
+                  placeholder={t.taskModal.checklistPlaceholder}
+                  disabled={isSubmitting}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="df-task-checklist-add-btn"
+                  onClick={handleAddChecklistItem}
+                  disabled={isAddDisabled}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span>{t.taskModal.addChecklistItem}</span>
+                </button>
+              </div>
+
+              {checklistItems.length > 0 ? (
+                <ul
+                  className="df-task-modal-checklist"
+                  aria-label={checklistLabel}
+                >
+                  {checklistItems.map((item) => (
+                    <li key={item.id} className="df-task-modal-checklist-row cr-surface-recessed">
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={item.isCompleted}
+                        className={`df-task-checkbox${
+                          item.isCompleted ? ' df-task-checkbox--checked' : ''
+                        }`}
+                        onClick={() => handleToggleChecklistItem(item.id)}
+                        disabled={isSubmitting}
+                        aria-label={`${t.taskModal.toggleChecklistItem}: ${item.title}`}
+                      >
+                        {item.isCompleted && (
+                          <Check size={12} strokeWidth={3} aria-hidden="true" />
+                        )}
+                      </button>
+
+                      <input
+                        type="text"
+                        className={`df-task-modal-checklist-item-input${
+                          item.isCompleted ? ' df-task-modal-checklist-item-input--done' : ''
+                        }`}
+                        value={item.title}
+                        onChange={(event) =>
+                          handleChecklistItemTitleChange(item.id, event.target.value)
+                        }
+                        disabled={isSubmitting}
+                        aria-label={item.title || checklistLabel}
+                      />
+
+                      <button
+                        type="button"
+                        className="df-task-modal-checklist-remove"
+                        onClick={() => handleRemoveChecklistItem(item.id)}
+                        disabled={isSubmitting}
+                        aria-label={`${t.taskModal.removeChecklistItem}: ${item.title}`}
+                        title={t.taskModal.removeChecklistItem}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="df-task-checklist-empty">{t.taskModal.checklistEmpty}</p>
+              )}
             </div>
+          ) : (
+            readOnlyChecklist.length > 0 && (
+              <div className="df-modal-field">
+                <div className="df-task-checklist-header">
+                  <span className="df-modal-label">{checklistLabel}</span>
+                  <span className="df-section-count-pill">
+                    {formatRatio(
+                      completedReadOnlyCount,
+                      readOnlyChecklist.length,
+                      language
+                    )}
+                  </span>
+                </div>
 
-            <div className="df-task-checklist-add-row">
-              <input
-                ref={checklistInputRef}
-                id={checklistInputId}
-                name="checklistItem"
-                type="text"
-                className="df-modal-input cr-input df-task-checklist-input"
-                value={newChecklistTitle}
-                onChange={handleNewChecklistChange}
-                onKeyDown={handleChecklistInputKeyDown}
-                placeholder={t.taskModal.checklistPlaceholder}
-                disabled={isSubmitting}
-                autoComplete="off"
-              />
-              <button
-                type="button"
-                className="df-task-checklist-add-btn"
-                onClick={handleAddChecklistItem}
-                disabled={isAddDisabled}
-              >
-                <Plus size={15} aria-hidden="true" />
-                <span>{t.taskModal.addChecklistItem}</span>
-              </button>
-            </div>
+                <div className="df-task-checklist df-task-checklist--readonly">
+                  <ul className="df-task-checklist-preview" aria-label={checklistLabel}>
+                    {readOnlyChecklist.map((item, itemIndex) => (
+                      <li
+                        key={item.id ?? `readonly-chk-${itemIndex}`}
+                        className={`df-task-checklist-preview-item${
+                          item.isCompleted ? ' df-task-checklist-preview-item--done' : ''
+                        }`}
+                      >
+                        <span
+                          className={`df-task-checklist-bullet${
+                            item.isCompleted ? ' df-task-checklist-bullet--done' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <bdi>{item.title}</bdi>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
 
-            {checklistItems.length > 0 ? (
-              <ul
-                className="df-task-modal-checklist"
-                aria-label={t.taskModal.checklistLabel}
-              >
-                {checklistItems.map((item) => (
-                  <li key={item.id} className="df-task-modal-checklist-row cr-surface-recessed">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={item.isCompleted}
-                      className={`df-task-checkbox${
-                        item.isCompleted ? ' df-task-checkbox--checked' : ''
-                      }`}
-                      onClick={() => handleToggleChecklistItem(item.id)}
-                      disabled={isSubmitting}
-                      aria-label={`${t.taskModal.toggleChecklistItem}: ${item.title}`}
-                    >
-                      {item.isCompleted && (
-                        <Check size={12} strokeWidth={3} aria-hidden="true" />
-                      )}
-                    </button>
-
-                    <input
-                      type="text"
-                      className={`df-task-modal-checklist-item-input${
-                        item.isCompleted ? ' df-task-modal-checklist-item-input--done' : ''
-                      }`}
-                      value={item.title}
-                      onChange={(event) =>
-                        handleChecklistItemTitleChange(item.id, event.target.value)
-                      }
-                      disabled={isSubmitting}
-                      aria-label={item.title || t.taskModal.checklistLabel}
-                    />
-
-                    <button
-                      type="button"
-                      className="df-task-modal-checklist-remove"
-                      onClick={() => handleRemoveChecklistItem(item.id)}
-                      disabled={isSubmitting}
-                      aria-label={`${t.taskModal.removeChecklistItem}: ${item.title}`}
-                      title={t.taskModal.removeChecklistItem}
-                    >
-                      <Trash2 size={14} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="df-task-checklist-empty">{t.taskModal.checklistEmpty}</p>
-            )}
-          </div>
+                {checklistPreservedNote && (
+                  <p className="df-task-checklist-note">{checklistPreservedNote}</p>
+                )}
+              </div>
+            )
+          )}
 
           {errorMessage && (
             <div id={errorId} className="df-modal-error" role="alert">
@@ -417,7 +521,7 @@ function CreateTaskDialog({
               onClick={handleCancel}
               disabled={isSubmitting}
             >
-              {t.taskModal.cancel}
+              {cancelLabel}
             </button>
             <button
               type="submit"
@@ -428,10 +532,10 @@ function CreateTaskDialog({
               {isSubmitting ? (
                 <>
                   <Loader2 size={15} className="df-state-spinner" aria-hidden="true" />
-                  <span>{t.taskModal.submitting}</span>
+                  <span>{submittingLabel}</span>
                 </>
               ) : (
-                <span>{t.taskModal.submit}</span>
+                <span>{submitLabel}</span>
               )}
             </button>
           </div>
@@ -449,9 +553,39 @@ export function CreateTaskModal({
   onClose,
   onSubmit,
 }: CreateTaskModalProps) {
+  const { t } = usePreferences();
+
+  const errorMessages = useMemo(
+    () => ({
+      serverError: t.states.errorServer,
+      networkError: t.taskModal.networkError,
+      fallbackError: t.taskModal.errorFallback,
+    }),
+    [t.states.errorServer, t.taskModal.errorFallback, t.taskModal.networkError]
+  );
+
   if (!isOpen) {
     return null;
   }
 
-  return <CreateTaskDialog onClose={onClose} onSubmit={onSubmit} />;
+  return (
+    <TaskFormModal
+      mode="create"
+      icon={TASK_MODAL_ICON}
+      dialogTitle={t.taskModal.title}
+      closeLabel={t.taskModal.closeLabel}
+      titleLabel={t.taskModal.titleLabel}
+      titlePlaceholder={t.taskModal.titlePlaceholder}
+      descriptionLabel={t.taskModal.descriptionLabel}
+      descriptionPlaceholder={t.taskModal.descriptionPlaceholder}
+      checklistLabel={t.taskModal.checklistLabel}
+      cancelLabel={t.taskModal.cancel}
+      submitLabel={t.taskModal.submit}
+      submittingLabel={t.taskModal.submitting}
+      errorMessages={errorMessages}
+      fallbackFocusSelector=".df-create-trigger"
+      onClose={onClose}
+      onCreateSubmit={onSubmit}
+    />
+  );
 }

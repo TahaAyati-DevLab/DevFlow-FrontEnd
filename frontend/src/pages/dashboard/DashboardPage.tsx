@@ -14,8 +14,13 @@ import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewC
 import { StatCards } from '../../components/dashboard/StatCards';
 import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
 import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
-import { CreateTaskModal } from '../../components/dashboard/CreateTaskModal';
+import {
+  CreateTaskModal,
+  type EditTaskFormPayload,
+} from '../../components/dashboard/CreateTaskModal';
+import { DeleteTaskModal } from '../../components/dashboard/DeleteTaskModal';
 import { EditCategoryModal } from '../../components/dashboard/EditCategoryModal';
+import { EditTaskModal } from '../../components/dashboard/EditTaskModal';
 import { DeleteCategoryModal } from '../../components/dashboard/DeleteCategoryModal';
 import { SettingsSection } from '../../components/dashboard/SettingsSection';
 import { ProjectCard } from '../../components/dashboard/ProjectCard';
@@ -60,6 +65,7 @@ import {
 } from '../../utils/transientAuthNotice';
 import { getInitials } from '../../utils/userDisplay';
 import { formatNumber } from '../../utils/formatLocale';
+import { getTaskDisplayId } from '../../utils/taskDisplay';
 import '../../styles/dashboard.css';
 
 const EMPTY_CATEGORIES: CategoryItem[] = [];
@@ -95,6 +101,12 @@ export function DashboardPage() {
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [tasksReloadNonce, setTasksReloadNonce] = useState(0);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
+  const [taskPendingEdit, setTaskPendingEdit] = useState<TaskItem | null>(null);
+  const [taskPendingDelete, setTaskPendingDelete] = useState<TaskItem | null>(
+    null
+  );
+  const [editingTaskId] = useState<string | null>(null);
+  const [deletingTaskId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -115,6 +127,8 @@ export function DashboardPage() {
   const updateCategoryAbortRef = useRef<AbortController | null>(null);
   const deleteCategoryAbortRef = useRef<AbortController | null>(null);
   const isCreatingTaskRef = useRef(false);
+  const isUpdatingTaskRef = useRef(false);
+  const isDeletingTaskRef = useRef(false);
   const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
   const latestTasksRequestIdRef = useRef(0);
@@ -423,6 +437,55 @@ export function DashboardPage() {
     if (isCreatingTaskRef.current) return;
     setIsCreateTaskOpen(false);
   }, []);
+
+  const handleRequestEditTask = useCallback((task: TaskItem) => {
+    if (isUpdatingTaskRef.current || isDeletingTaskRef.current) return;
+    setTaskPendingEdit(task);
+  }, []);
+
+  const handleCloseEditTask = useCallback(() => {
+    if (isUpdatingTaskRef.current) return;
+    setTaskPendingEdit(null);
+  }, []);
+
+  const handleUpdateTask = useCallback(
+    async (task: TaskItem, payload: EditTaskFormPayload) => {
+      const taskId = getTaskDisplayId(task);
+      if (
+        !taskId ||
+        !payload.title.trim() ||
+        isUpdatingTaskRef.current ||
+        isDeletingTaskRef.current
+      ) {
+        return;
+      }
+
+      showTransientActionNotice(t.states.taskEditUnavailable);
+    },
+    [showTransientActionNotice, t.states.taskEditUnavailable]
+  );
+
+  const handleRequestDeleteTask = useCallback((task: TaskItem) => {
+    if (isDeletingTaskRef.current || isUpdatingTaskRef.current) return;
+    setTaskPendingDelete(task);
+  }, []);
+
+  const handleCloseDeleteTask = useCallback(() => {
+    if (isDeletingTaskRef.current) return;
+    setTaskPendingDelete(null);
+  }, []);
+
+  const handleDeleteTask = useCallback(
+    async (task: TaskItem) => {
+      const taskId = getTaskDisplayId(task);
+      if (!taskId || isDeletingTaskRef.current || isUpdatingTaskRef.current) {
+        return;
+      }
+
+      showTransientActionNotice(t.states.taskDeleteUnavailable);
+    },
+    [showTransientActionNotice, t.states.taskDeleteUnavailable]
+  );
 
   const handleCreateTask = useCallback(
     async (payload: CreateTaskPayload) => {
@@ -915,6 +978,10 @@ export function DashboardPage() {
                       isLoading={isTasksLoading}
                       errorMessage={tasksError}
                       onRetry={handleRetryTasks}
+                      onRequestEdit={handleRequestEditTask}
+                      onRequestDelete={handleRequestDeleteTask}
+                      editingTaskId={editingTaskId}
+                      deletingTaskId={deletingTaskId}
                       emptyMessage={emptyTasksMessage}
                       onCreateTask={handleOpenCreateTask}
                     />
@@ -992,6 +1059,10 @@ export function DashboardPage() {
                     isLoading={isTasksLoading}
                     errorMessage={tasksError}
                     onRetry={handleRetryTasks}
+                    onRequestEdit={handleRequestEditTask}
+                    onRequestDelete={handleRequestDeleteTask}
+                    editingTaskId={editingTaskId}
+                    deletingTaskId={deletingTaskId}
                     emptyMessage={emptyTasksMessage}
                     onCreateTask={handleOpenCreateTask}
                   />
@@ -1058,6 +1129,18 @@ export function DashboardPage() {
         isOpen={isCreateTaskOpen}
         onClose={handleCloseCreateTask}
         onSubmit={handleCreateTask}
+      />
+
+      <EditTaskModal
+        task={taskPendingEdit}
+        onClose={handleCloseEditTask}
+        onSubmit={handleUpdateTask}
+      />
+
+      <DeleteTaskModal
+        task={taskPendingDelete}
+        onClose={handleCloseDeleteTask}
+        onConfirm={handleDeleteTask}
       />
 
       <CreateCategoryModal
