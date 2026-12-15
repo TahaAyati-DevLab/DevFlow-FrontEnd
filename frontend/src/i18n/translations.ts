@@ -146,6 +146,12 @@ export interface TranslationDictionary {
     errorTitle: string;
     errorFallback: string;
     networkError: string;
+    notFoundError: string;
+    updateErrorFallback: string;
+    markCompletedPrefix: string;
+    markCompletedSuffix: string;
+    markPendingPrefix: string;
+    markPendingSuffix: string;
     empty: string;
     emptySearch: string;
     prioritySuffix: string;
@@ -250,6 +256,8 @@ export interface TranslationDictionary {
     categoryDeletedSuffix: string;
     taskCreatedPrefix: string;
     taskCreatedSuffix: string;
+    taskDeletedPrefix: string;
+    taskDeletedSuffix: string;
     taskEditUnavailable: string;
     taskDeleteUnavailable: string;
   };
@@ -440,6 +448,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       errorFallback: 'Unable to load tasks. Please try again.',
       networkError:
         'Unable to connect to the server. Please check your connection and try again.',
+      notFoundError: 'Task not found. It may have been deleted.',
+      updateErrorFallback: 'Unable to update task status. Please try again.',
+      markCompletedPrefix: 'Mark "',
+      markCompletedSuffix: '" as completed',
+      markPendingPrefix: 'Mark "',
+      markPendingSuffix: '" as pending',
       empty: 'No tasks available.',
       emptySearch: 'No tasks match the current search.',
       prioritySuffix: 'priority',
@@ -547,6 +561,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryDeletedSuffix: '" deleted.',
       taskCreatedPrefix: 'Task "',
       taskCreatedSuffix: '" created.',
+      taskDeletedPrefix: 'Task "',
+      taskDeletedSuffix: '" deleted.',
       taskEditUnavailable: 'Task editing will be available in an upcoming update.',
       taskDeleteUnavailable: 'Task deletion will be available in an upcoming update.',
     },
@@ -735,6 +751,12 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       errorFallback: 'بارگذاری کارها ناموفق بود. لطفاً دوباره تلاش کنید.',
       networkError:
         'امکان برقراری ارتباط با سرور وجود ندارد. لطفاً اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.',
+      notFoundError: 'کار مورد نظر یافت نشد. ممکن است قبلاً حذف شده باشد.',
+      updateErrorFallback: 'به‌روزرسانی وضعیت کار ناموفق بود. لطفاً دوباره تلاش کنید.',
+      markCompletedPrefix: 'علامت‌گذاری «',
+      markCompletedSuffix: '» به عنوان تکمیل‌شده',
+      markPendingPrefix: 'علامت‌گذاری «',
+      markPendingSuffix: '» به عنوان در انتظار',
       empty: 'کاری ثبت نشده است.',
       emptySearch: 'کاری مطابق جستجوی فعلی یافت نشد.',
       prioritySuffix: 'اولویت',
@@ -842,6 +864,8 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       categoryDeletedSuffix: '» حذف شد.',
       taskCreatedPrefix: 'کار «',
       taskCreatedSuffix: '» ایجاد شد.',
+      taskDeletedPrefix: 'کار «',
+      taskDeletedSuffix: '» حذف شد.',
       taskEditUnavailable: 'ویرایش کار در به‌روزرسانی بعدی فعال خواهد شد.',
       taskDeleteUnavailable: 'حذف کار در به‌روزرسانی بعدی فعال خواهد شد.',
     },

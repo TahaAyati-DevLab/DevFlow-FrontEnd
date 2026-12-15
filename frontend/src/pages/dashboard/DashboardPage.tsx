@@ -51,9 +51,16 @@ import {
 } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
 import {
+  applyTaskStatusUpdate,
   createTask,
+  deleteTask,
+  getTaskIdentifier,
   getTasks,
+  isTaskCompleted,
+  removeTaskFromList,
   resolveTaskErrorMessage,
+  setTaskCompleted,
+  updateTaskStatus,
   type CreateTaskPayload,
 } from '../../services/taskService';
 import {
@@ -65,7 +72,7 @@ import {
 } from '../../utils/transientAuthNotice';
 import { getInitials } from '../../utils/userDisplay';
 import { formatNumber } from '../../utils/formatLocale';
-import { getTaskDisplayId } from '../../utils/taskDisplay';
+import { getTaskDisplayId, getTaskDisplayTitle } from '../../utils/taskDisplay';
 import '../../styles/dashboard.css';
 
 const EMPTY_CATEGORIES: CategoryItem[] = [];
@@ -100,13 +107,14 @@ export function DashboardPage() {
   const [isTasksLoading, setIsTasksLoading] = useState(true);
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [tasksReloadNonce, setTasksReloadNonce] = useState(0);
+  const [updatingTaskIds, setUpdatingTaskIds] = useState<Set<string>>(() => new Set());
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [taskPendingEdit, setTaskPendingEdit] = useState<TaskItem | null>(null);
   const [taskPendingDelete, setTaskPendingDelete] = useState<TaskItem | null>(
     null
   );
   const [editingTaskId] = useState<string | null>(null);
-  const [deletingTaskId] = useState<string | null>(null);
+  const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
@@ -123,12 +131,15 @@ export function DashboardPage() {
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
   const createTaskAbortRef = useRef<AbortController | null>(null);
+  const deleteTaskAbortRef = useRef<AbortController | null>(null);
+  const taskStatusAbortRefs = useRef<Map<string, AbortController>>(new Map());
   const createCategoryAbortRef = useRef<AbortController | null>(null);
   const updateCategoryAbortRef = useRef<AbortController | null>(null);
   const deleteCategoryAbortRef = useRef<AbortController | null>(null);
   const isCreatingTaskRef = useRef(false);
   const isUpdatingTaskRef = useRef(false);
   const isDeletingTaskRef = useRef(false);
+  const pendingTaskStatusIdsRef = useRef<Set<string>>(new Set());
   const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
   const latestTasksRequestIdRef = useRef(0);
@@ -351,8 +362,17 @@ export function DashboardPage() {
   }, [categoriesReloadNonce]);
 
   useEffect(() => {
+    const taskStatusAborts = taskStatusAbortRefs.current;
+    const pendingTaskIds = pendingTaskStatusIdsRef.current;
+
     return () => {
       createTaskAbortRef.current?.abort();
+      deleteTaskAbortRef.current?.abort();
+      for (const controller of taskStatusAborts.values()) {
+        controller.abort();
+      }
+      taskStatusAborts.clear();
+      pendingTaskIds.clear();
       createCategoryAbortRef.current?.abort();
       updateCategoryAbortRef.current?.abort();
       deleteCategoryAbortRef.current?.abort();
@@ -373,7 +393,17 @@ export function DashboardPage() {
     []
   );
 
+  const abortPendingTaskStatusUpdates = useCallback(() => {
+    for (const controller of taskStatusAbortRefs.current.values()) {
+      controller.abort();
+    }
+    taskStatusAbortRefs.current.clear();
+    pendingTaskStatusIdsRef.current.clear();
+    setUpdatingTaskIds(new Set());
+  }, []);
+
   const handleRetry = useCallback(() => {
+    abortPendingTaskStatusUpdates();
     setIsLoading(true);
     setErrorMessage(null);
     setReloadNonce((prev) => prev + 1);
@@ -383,13 +413,14 @@ export function DashboardPage() {
     setIsCategoriesLoading(true);
     setCategoriesError(null);
     setCategoriesReloadNonce((prev) => prev + 1);
-  }, []);
+  }, [abortPendingTaskStatusUpdates]);
 
   const handleRetryTasks = useCallback(() => {
+    abortPendingTaskStatusUpdates();
     setIsTasksLoading(true);
     setTasksError(null);
     setTasksReloadNonce((prev) => prev + 1);
-  }, []);
+  }, [abortPendingTaskStatusUpdates]);
 
   const handleRetryCategories = useCallback(() => {
     setIsCategoriesLoading(true);
@@ -475,16 +506,101 @@ export function DashboardPage() {
     setTaskPendingDelete(null);
   }, []);
 
+  const taskDeleteErrorMessages = useMemo(
+    () => ({
+      serverError: t.states.errorServer,
+      networkError: t.deleteTaskModal.networkError,
+      notFoundError: t.tasksCard.notFoundError,
+      fallbackError: t.deleteTaskModal.errorFallback,
+    }),
+    [
+      t.deleteTaskModal.errorFallback,
+      t.deleteTaskModal.networkError,
+      t.states.errorServer,
+      t.tasksCard.notFoundError,
+    ]
+  );
+
   const handleDeleteTask = useCallback(
     async (task: TaskItem) => {
-      const taskId = getTaskDisplayId(task);
-      if (!taskId || isDeletingTaskRef.current || isUpdatingTaskRef.current) {
-        return;
+      if (isDeletingTaskRef.current || isUpdatingTaskRef.current) return;
+
+      const taskId = getTaskIdentifier(task) ?? getTaskDisplayId(task);
+      if (!taskId) {
+        throw new Error(t.deleteTaskModal.errorFallback);
       }
 
-      showTransientActionNotice(t.states.taskDeleteUnavailable);
+      isDeletingTaskRef.current = true;
+      setDeletingTaskId(taskId);
+      deleteTaskAbortRef.current?.abort();
+      const controller = new AbortController();
+      deleteTaskAbortRef.current = controller;
+
+      try {
+        const result = await deleteTask(taskId, controller.signal);
+        if (controller.signal.aborted) return;
+
+        const pendingStatusController = taskStatusAbortRefs.current.get(taskId);
+        if (pendingStatusController) {
+          pendingStatusController.abort();
+          taskStatusAbortRefs.current.delete(taskId);
+        }
+        pendingTaskStatusIdsRef.current.delete(taskId);
+        setUpdatingTaskIds((prev) => {
+          if (!prev.has(taskId)) return prev;
+          const next = new Set(prev);
+          next.delete(taskId);
+          return next;
+        });
+
+        latestTasksRequestIdRef.current += 1;
+        setTasks((prev) => removeTaskFromList(prev, taskId));
+        setTaskPendingEdit((prev) =>
+          prev && (getTaskIdentifier(prev) ?? getTaskDisplayId(prev)) === taskId
+            ? null
+            : prev
+        );
+        setTasksError(null);
+        setIsTasksLoading(false);
+
+        const displayTitle = getTaskDisplayTitle(task, t.tasksCard.untitled);
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.taskDeletedPrefix}${displayTitle}${t.states.taskDeletedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+      } catch (error: unknown) {
+        if (
+          axios.isCancel(error) ||
+          controller.signal.aborted ||
+          (error instanceof Error &&
+            (error.name === 'AbortError' || error.name === 'CanceledError'))
+        ) {
+          throw error;
+        }
+
+        showTransientActionNotice(
+          resolveTaskErrorMessage(error, taskDeleteErrorMessages),
+          'error'
+        );
+        throw error;
+      } finally {
+        isDeletingTaskRef.current = false;
+        if (!controller.signal.aborted) {
+          setDeletingTaskId(null);
+        }
+        if (deleteTaskAbortRef.current === controller) {
+          deleteTaskAbortRef.current = null;
+        }
+      }
     },
-    [showTransientActionNotice, t.states.taskDeleteUnavailable]
+    [
+      showTransientActionNotice,
+      t.deleteTaskModal.errorFallback,
+      t.states.taskDeletedPrefix,
+      t.states.taskDeletedSuffix,
+      t.tasksCard.untitled,
+      taskDeleteErrorMessages,
+    ]
   );
 
   const handleCreateTask = useCallback(
@@ -519,6 +635,105 @@ export function DashboardPage() {
       t.states.taskCreatedPrefix,
       t.states.taskCreatedSuffix,
     ]
+  );
+
+  const taskUpdateErrorMessages = useMemo(
+    () => ({
+      serverError: t.states.errorServer,
+      networkError: t.tasksCard.networkError,
+      notFoundError: t.tasksCard.notFoundError,
+      fallbackError: t.tasksCard.updateErrorFallback,
+    }),
+    [
+      t.states.errorServer,
+      t.tasksCard.networkError,
+      t.tasksCard.notFoundError,
+      t.tasksCard.updateErrorFallback,
+    ]
+  );
+
+  const handleToggleTask = useCallback(
+    async (taskId: string) => {
+      if (!taskId || pendingTaskStatusIdsRef.current.has(taskId)) return;
+
+      const targetTask = tasks.find(
+        (item) => getTaskIdentifier(item) === taskId
+      );
+      if (!targetTask) return;
+
+      const previousCompleted = isTaskCompleted(targetTask);
+      const nextCompleted = !previousCompleted;
+
+      pendingTaskStatusIdsRef.current.add(taskId);
+      setUpdatingTaskIds((prev) => {
+        const next = new Set(prev);
+        next.add(taskId);
+        return next;
+      });
+      setTasks((prev) =>
+        prev.map((item) =>
+          getTaskIdentifier(item) === taskId
+            ? setTaskCompleted(item, nextCompleted)
+            : item
+        )
+      );
+
+      const controller = new AbortController();
+      taskStatusAbortRefs.current.set(taskId, controller);
+
+      try {
+        const result = await updateTaskStatus(
+          taskId,
+          { isCompleted: nextCompleted },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+
+        setTasks((prev) =>
+          prev.map((item) =>
+            getTaskIdentifier(item) === taskId
+              ? applyTaskStatusUpdate(item, result.task)
+              : item
+          )
+        );
+        setActionNotice((prev) => (prev?.tone === 'error' ? null : prev));
+      } catch (error: unknown) {
+        if (
+          axios.isCancel(error) ||
+          controller.signal.aborted ||
+          (error instanceof Error &&
+            (error.name === 'AbortError' || error.name === 'CanceledError'))
+        ) {
+          return;
+        }
+
+        setTasks((prev) =>
+          prev.map((item) =>
+            getTaskIdentifier(item) === taskId
+              ? setTaskCompleted(item, previousCompleted)
+              : item
+          )
+        );
+        showTransientActionNotice(
+          resolveTaskErrorMessage(error, taskUpdateErrorMessages),
+          'error'
+        );
+      } finally {
+        pendingTaskStatusIdsRef.current.delete(taskId);
+        if (taskStatusAbortRefs.current.get(taskId) === controller) {
+          taskStatusAbortRefs.current.delete(taskId);
+        }
+        if (!controller.signal.aborted) {
+          setUpdatingTaskIds((prev) => {
+            if (!prev.has(taskId)) return prev;
+            const next = new Set(prev);
+            next.delete(taskId);
+            return next;
+          });
+        }
+      }
+    },
+    [showTransientActionNotice, taskUpdateErrorMessages, tasks]
   );
 
   const syncCategoriesFromBackend = useCallback(async (signal: AbortSignal) => {
@@ -978,6 +1193,8 @@ export function DashboardPage() {
                       isLoading={isTasksLoading}
                       errorMessage={tasksError}
                       onRetry={handleRetryTasks}
+                      onToggleTask={handleToggleTask}
+                      updatingTaskIds={updatingTaskIds}
                       onRequestEdit={handleRequestEditTask}
                       onRequestDelete={handleRequestDeleteTask}
                       editingTaskId={editingTaskId}
@@ -1059,6 +1276,8 @@ export function DashboardPage() {
                     isLoading={isTasksLoading}
                     errorMessage={tasksError}
                     onRetry={handleRetryTasks}
+                    onToggleTask={handleToggleTask}
+                    updatingTaskIds={updatingTaskIds}
                     onRequestEdit={handleRequestEditTask}
                     onRequestDelete={handleRequestDeleteTask}
                     editingTaskId={editingTaskId}

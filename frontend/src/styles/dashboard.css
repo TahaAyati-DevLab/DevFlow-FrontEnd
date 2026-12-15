@@ -962,6 +962,18 @@
   cursor: default;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .df-task-checkbox:hover:not(:disabled):not(.df-task-checkbox--checked) {
+    border-color: var(--df-blue-light);
+    background-color: var(--cr-input-bg-hover);
+  }
+}
+
+.df-task-checkbox:focus-visible {
+  outline: 2px solid var(--df-blue-light);
+  outline-offset: 2px;
+}
+
 .df-task-checkbox:active:not(:disabled) {
   transform: scale(0.92);
 }
@@ -969,6 +981,24 @@
 .df-task-checkbox--checked {
   background-color: var(--df-blue);
   border-color: var(--df-blue);
+  color: var(--cr-on-blue-text);
+}
+
+.df-task-checkbox.df-task-checkbox--loading {
+  cursor: wait;
+  opacity: 0.85;
+  border-color: var(--df-blue-border);
+}
+
+.df-task-checkbox--checked.df-task-checkbox--loading {
+  border-color: var(--df-blue);
+}
+
+.df-task-checkbox.df-task-checkbox--loading .df-task-checkbox-spinner {
+  color: var(--df-blue-light);
+}
+
+.df-task-checkbox.df-task-checkbox--checked .df-task-checkbox-spinner {
   color: var(--cr-on-blue-text);
 }
 

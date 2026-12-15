@@ -45,6 +45,33 @@ export interface CreateTaskFallbackInput {
   checklist?: TaskChecklistEntry[];
 }
 
+export interface UpdateTaskStatusPayload {
+  isCompleted: boolean;
+}
+
+export interface UpdatedTaskStatus {
+  id?: string;
+  completed: boolean;
+  title?: string;
+  description?: string;
+  priority?: TaskItem['priority'];
+  project?: string;
+  dueLabel?: string;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateTaskStatusResult {
+  task: UpdatedTaskStatus;
+  message?: string;
+}
+
+export interface DeleteTaskResult {
+  deletedId?: string;
+  message?: string;
+}
+
 export interface TaskErrorMessages {
   serverError: string;
   networkError: string;
@@ -109,6 +136,69 @@ function readTaskCompleted(source: UnknownRecord): boolean | undefined {
   if (typeof source.completed === 'boolean') return source.completed;
   if (typeof source.isCompleted === 'boolean') return source.isCompleted;
   return undefined;
+}
+
+/**
+ * Extracts the backend identifier (id or _id) from a TaskItem without inventing fallback IDs.
+ */
+export function getTaskIdentifier(task: Pick<TaskItem, 'id' | '_id'>): string | undefined {
+  return readFirstId(task.id, task._id);
+}
+
+/**
+ * Resolves the current completion state of a TaskItem.
+ */
+export function isTaskCompleted(
+  task: Pick<TaskItem, 'completed' | 'isCompleted'>
+): boolean {
+  return Boolean(task.completed ?? task.isCompleted);
+}
+
+/**
+ * Returns a shallow copy of a TaskItem with its main completion status updated while leaving checklist items untouched.
+ */
+export function setTaskCompleted(task: TaskItem, completed: boolean): TaskItem {
+  return {
+    ...task,
+    completed,
+    ...(task.isCompleted !== undefined ? { isCompleted: completed } : {}),
+  };
+}
+
+/**
+ * Merges a server-confirmed task status update onto an existing TaskItem without modifying checklist items.
+ */
+export function applyTaskStatusUpdate(
+  task: TaskItem,
+  updated: UpdatedTaskStatus
+): TaskItem {
+  return {
+    ...setTaskCompleted(task, updated.completed),
+    ...(updated.id ? { id: updated.id } : {}),
+    ...(updated.title !== undefined ? { title: updated.title } : {}),
+    ...(updated.description !== undefined ? { description: updated.description } : {}),
+    ...(updated.priority !== undefined ? { priority: updated.priority } : {}),
+    ...(updated.project !== undefined ? { project: updated.project } : {}),
+    ...(updated.dueLabel !== undefined ? { dueLabel: updated.dueLabel } : {}),
+    ...(updated.status !== undefined ? { status: updated.status } : {}),
+    ...(updated.createdAt !== undefined ? { createdAt: updated.createdAt } : {}),
+    ...(updated.updatedAt !== undefined ? { updatedAt: updated.updatedAt } : {}),
+  };
+}
+
+/**
+ * Removes a deleted task and its associated checklist items from a task list without modifying other tasks.
+ */
+export function removeTaskFromList(
+  tasks: readonly TaskItem[],
+  taskId: string
+): TaskItem[] {
+  const targetId = readId(taskId);
+  if (!targetId) {
+    return [...tasks];
+  }
+
+  return tasks.filter((item) => getTaskIdentifier(item) !== targetId);
 }
 
 function readTaskPriority(value: unknown): TaskItem['priority'] | undefined {
@@ -323,13 +413,14 @@ export function parseTasksResponse(raw: unknown): TaskItem[] {
   return tasks;
 }
 
-/**
- * Normalizes a backend task creation response into the created task data and optional API message.
- */
-export function parseCreateTaskResponse(
+function extractTaskMutationEnvelope(
   raw: unknown,
-  fallback?: CreateTaskFallbackInput
-): CreateTaskResult {
+  defaultFailureMessage: string
+): {
+  source: UnknownRecord;
+  message?: string;
+  hasExplicitConfirmation: boolean;
+} {
   if (!isRecord(raw)) {
     throw new Error('Invalid task response returned by the server.');
   }
@@ -339,7 +430,7 @@ export function parseCreateTaskResponse(
     if (serverMessage) {
       throw new TaskServerMessageError(serverMessage);
     }
-    throw new Error('Failed to create task.');
+    throw new Error(defaultFailureMessage);
   }
 
   const source = extractTaskSource(raw);
@@ -349,8 +440,26 @@ export function parseCreateTaskResponse(
     isRecord(raw.data) && source !== raw.data ? raw.data.message : undefined
   );
 
+  return {
+    source,
+    message,
+    hasExplicitConfirmation: raw.success === true || Boolean(message),
+  };
+}
+
+/**
+ * Normalizes a backend task creation response into the created task data and optional API message.
+ */
+export function parseCreateTaskResponse(
+  raw: unknown,
+  fallback?: CreateTaskFallbackInput
+): CreateTaskResult {
+  const { source, message, hasExplicitConfirmation } = extractTaskMutationEnvelope(
+    raw,
+    'Failed to create task.'
+  );
+
   const id = readFirstId(source.id, source._id);
-  const hasExplicitConfirmation = raw.success === true || Boolean(message);
   const title =
     readFirstString(source.title, source.name) ??
     (hasExplicitConfirmation ? readString(fallback?.title) : undefined);
@@ -395,6 +504,155 @@ export function parseCreateTaskResponse(
 }
 
 /**
+ * Normalizes a backend task status update response into the authoritative completion state and optional API message.
+ */
+export function parseUpdateTaskStatusResponse(
+  raw: unknown,
+  fallbackId?: string,
+  fallbackIsCompleted?: boolean
+): UpdateTaskStatusResult {
+  const resolvedFallbackId = readId(fallbackId);
+
+  if (
+    raw === undefined ||
+    raw === null ||
+    (typeof raw === 'string' && raw.trim() === '')
+  ) {
+    if (typeof fallbackIsCompleted === 'boolean') {
+      return {
+        task: {
+          ...(resolvedFallbackId ? { id: resolvedFallbackId } : {}),
+          completed: fallbackIsCompleted,
+        },
+      };
+    }
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  const { source, message, hasExplicitConfirmation } = extractTaskMutationEnvelope(
+    raw,
+    'Failed to update task status.'
+  );
+
+  const id = readFirstId(source.id, source._id) ?? resolvedFallbackId;
+  const serverCompleted =
+    typeof source.isCompleted === 'boolean'
+      ? source.isCompleted
+      : typeof source.completed === 'boolean'
+        ? source.completed
+        : undefined;
+  const completed =
+    serverCompleted !== undefined
+      ? serverCompleted
+      : hasExplicitConfirmation && typeof fallbackIsCompleted === 'boolean'
+        ? fallbackIsCompleted
+        : undefined;
+
+  if (completed === undefined) {
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  const title = readFirstString(source.title, source.name);
+  const description =
+    typeof source.description === 'string' ? source.description : undefined;
+  const priority = readTaskPriority(source.priority);
+  const project = readString(source.project);
+  const dueLabel = readString(source.dueLabel);
+  const status = readString(source.status);
+  const createdAt = readString(source.createdAt);
+  const updatedAt = readString(source.updatedAt);
+
+  return {
+    task: {
+      ...(id ? { id } : {}),
+      completed,
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(priority !== undefined ? { priority } : {}),
+      ...(project !== undefined ? { project } : {}),
+      ...(dueLabel !== undefined ? { dueLabel } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(createdAt !== undefined ? { createdAt } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    },
+    ...(message ? { message } : {}),
+  };
+}
+
+/**
+ * Normalizes a backend task deletion response, supporting 204 empty bodies and JSON confirmation payloads.
+ */
+export function parseDeleteTaskResponse(
+  raw: unknown,
+  fallbackId?: string
+): DeleteTaskResult {
+  const resolvedFallbackId = readId(fallbackId);
+
+  if (
+    raw === undefined ||
+    raw === null ||
+    (typeof raw === 'string' && raw.trim() === '')
+  ) {
+    return resolvedFallbackId ? { deletedId: resolvedFallbackId } : {};
+  }
+
+  if (!isRecord(raw)) {
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readFirstString(raw.message, raw.error);
+    if (serverMessage) {
+      throw new TaskServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to delete task.');
+  }
+
+  const nestedData = isRecord(raw.data) ? raw.data : undefined;
+  const nestedTask = isRecord(raw.task)
+    ? raw.task
+    : nestedData && isRecord(nestedData.task)
+      ? nestedData.task
+      : undefined;
+
+  const message = readFirstString(
+    raw.message,
+    nestedData?.message,
+    nestedTask?.message
+  );
+
+  const payloadDeletedId = readFirstId(
+    raw.deletedId,
+    raw.id,
+    raw._id,
+    nestedData?.deletedId,
+    nestedData?.id,
+    nestedData?._id,
+    nestedTask?.deletedId,
+    nestedTask?.id,
+    nestedTask?._id
+  );
+
+  const hasValidEnvelope =
+    raw.success === true ||
+    Boolean(message) ||
+    Boolean(payloadDeletedId) ||
+    'data' in raw ||
+    'task' in raw;
+
+  if (!hasValidEnvelope) {
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  const deletedId = payloadDeletedId ?? resolvedFallbackId;
+
+  return {
+    ...(deletedId ? { deletedId } : {}),
+    ...(message ? { message } : {}),
+  };
+}
+
+/**
  * Resolves a task API error into a safe, caller-facing message while preserving 4xx validation messages.
  */
 export function resolveTaskErrorMessage(
@@ -417,6 +675,10 @@ export function resolveTaskErrorMessage(
 
   if (parsed.isNetworkError) {
     return messages.networkError;
+  }
+
+  if (parsed.fieldErrors.isCompleted) {
+    return parsed.fieldErrors.isCompleted;
   }
 
   if (parsed.fieldErrors.title) {
@@ -461,7 +723,7 @@ export function resolveTaskErrorMessage(
 }
 
 /**
- * Retrieves the authenticated user's tasks via GET /api/task with browser cookies included automatically.
+ * Retrieves the authenticated tasks list via GET /api/task with browser cookies included automatically.
  */
 export async function getTasks(signal?: AbortSignal): Promise<TaskItem[]> {
   try {
@@ -511,5 +773,69 @@ export async function createTask(
     });
   } catch (error: unknown) {
     throw normalizeTaskRequestError(error, 'Failed to create task.');
+  }
+}
+
+/**
+ * Updates a task's completion status via PUT /api/task/:id sending only { isCompleted }.
+ */
+export async function updateTaskStatus(
+  id: string,
+  payload: UpdateTaskStatusPayload,
+  signal?: AbortSignal
+): Promise<UpdateTaskStatusResult> {
+  const taskId = readId(id);
+  if (!taskId) {
+    throw new Error('Task identifier is required.');
+  }
+
+  if (typeof payload?.isCompleted !== 'boolean') {
+    throw new Error('Task completion status must be a boolean.');
+  }
+
+  const isCompleted = payload.isCompleted;
+
+  try {
+    const response = await apiClient.put<unknown>(
+      `/task/${encodeURIComponent(taskId)}`,
+      { isCompleted },
+      {
+        withCredentials: true,
+        skipNotFoundInterceptor: true,
+        ...(signal ? { signal } : {}),
+      }
+    );
+
+    return parseUpdateTaskStatusResponse(response.data, taskId, isCompleted);
+  } catch (error: unknown) {
+    throw normalizeTaskRequestError(error, 'Failed to update task status.');
+  }
+}
+
+/**
+ * Deletes a main task via DELETE /api/task/:id with authenticated browser cookies included automatically.
+ */
+export async function deleteTask(
+  id: string,
+  signal?: AbortSignal
+): Promise<DeleteTaskResult> {
+  const taskId = readId(id);
+  if (!taskId) {
+    throw new Error('Task identifier is required.');
+  }
+
+  try {
+    const response = await apiClient.delete<unknown>(
+      `/task/${encodeURIComponent(taskId)}`,
+      {
+        withCredentials: true,
+        skipNotFoundInterceptor: true,
+        ...(signal ? { signal } : {}),
+      }
+    );
+
+    return parseDeleteTaskResponse(response.data, taskId);
+  } catch (error: unknown) {
+    throw normalizeTaskRequestError(error, 'Failed to delete task.');
   }
 }

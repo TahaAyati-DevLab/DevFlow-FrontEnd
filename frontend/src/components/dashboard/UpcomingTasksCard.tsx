@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
+import { getTaskIdentifier, isTaskCompleted } from '../../services/taskService';
 import type { TaskItem } from '../../types/dashboard';
 import { formatRatio, toLocalizedDigits } from '../../utils/formatLocale';
 import {
@@ -23,6 +24,7 @@ export interface UpcomingTasksCardProps {
   errorMessage?: string | null;
   onRetry?: () => void;
   onToggleTask?: (taskId: string) => void;
+  updatingTaskIds?: ReadonlySet<string> | readonly string[];
   onRequestEdit?: (task: TaskItem) => void;
   onRequestDelete?: (task: TaskItem) => void;
   editingTaskId?: string | null;
@@ -31,12 +33,24 @@ export interface UpcomingTasksCardProps {
   emptyMessage?: string;
 }
 
+function isTaskIdUpdating(
+  updatingTaskIds: ReadonlySet<string> | readonly string[] | undefined,
+  taskId: string | undefined
+): boolean {
+  if (!taskId || !updatingTaskIds) return false;
+  if ('has' in updatingTaskIds) {
+    return updatingTaskIds.has(taskId);
+  }
+  return updatingTaskIds.includes(taskId);
+}
+
 export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   tasks,
   isLoading = false,
   errorMessage = null,
   onRetry,
   onToggleTask,
+  updatingTaskIds,
   onRequestEdit,
   onRequestDelete,
   editingTaskId = null,
@@ -109,10 +123,12 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
       ) : tasks.length > 0 ? (
         <ul className="df-task-list">
           {tasks.map((task, index) => {
-            const actualTaskId = getTaskDisplayId(task);
-            const taskId = actualTaskId ?? `task-${index}`;
+            const actualTaskId = getTaskIdentifier(task) ?? getTaskDisplayId(task);
+            const taskKey = actualTaskId ?? `task-${index}`;
             const displayTitle = getTaskDisplayTitle(task, t.tasksCard.untitled);
-            const isCompleted = Boolean(task.completed ?? task.isCompleted);
+            const isCompleted = isTaskCompleted(task);
+            const isUpdating = isTaskIdUpdating(updatingTaskIds, actualTaskId);
+            const isToggleDisabled = !onToggleTask || !actualTaskId || isUpdating;
             const description =
               typeof task.description === 'string' ? task.description.trim() : '';
             const checklistItems = normalizeDisplayChecklist(task.checklist);
@@ -139,19 +155,37 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
             const hasTrailingSlot = Boolean(
               hasPriority || onRequestEdit || onRequestDelete
             );
+            const checkboxLabel = isCompleted
+              ? `${t.tasksCard.markPendingPrefix}${task.title}${t.tasksCard.markPendingSuffix}`
+              : `${t.tasksCard.markCompletedPrefix}${task.title}${t.tasksCard.markCompletedSuffix}`;
 
             return (
-              <li key={taskId} className="df-task-row cr-surface-recessed">
+              <li key={taskKey} className="df-task-row cr-surface-recessed">
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={isCompleted}
-                  className={`df-task-checkbox${isCompleted ? ' df-task-checkbox--checked' : ''}`}
-                  onClick={() => onToggleTask?.(taskId)}
-                  disabled={!onToggleTask}
-                  aria-label={`Mark "${task.title}" as ${isCompleted ? 'incomplete' : 'complete'}`}
+                  aria-busy={isUpdating}
+                  className={`df-task-checkbox${isCompleted ? ' df-task-checkbox--checked' : ''}${
+                    isUpdating ? ' df-task-checkbox--loading' : ''
+                  }`}
+                  onClick={() => {
+                    if (!isToggleDisabled && actualTaskId) {
+                      onToggleTask(actualTaskId);
+                    }
+                  }}
+                  disabled={isToggleDisabled}
+                  aria-label={checkboxLabel}
                 >
-                  {isCompleted && <Check size={12} strokeWidth={3} aria-hidden="true" />}
+                  {isUpdating ? (
+                    <Loader2
+                      size={12}
+                      className="df-state-spinner df-task-checkbox-spinner"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    isCompleted && <Check size={12} strokeWidth={3} aria-hidden="true" />
+                  )}
                 </button>
 
                 <div className="df-task-content">
@@ -182,7 +216,7 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
                       <ul className="df-task-checklist-preview">
                         {checklistItems.map((item, itemIndex) => (
                           <li
-                            key={item.id ?? `${taskId}-chk-${itemIndex}`}
+                            key={item.id ?? `${taskKey}-chk-${itemIndex}`}
                             className={`df-task-checklist-preview-item${
                               item.isCompleted
                                 ? ' df-task-checklist-preview-item--done'
@@ -209,7 +243,7 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
                   {metaParts.length > 0 && (
                     <span className="df-task-meta">
                       {metaParts.map((part, partIndex) => (
-                        <span key={`${taskId}-meta-${partIndex}`}>
+                        <span key={`${taskKey}-meta-${partIndex}`}>
                           {partIndex > 0 ? ' · ' : null}
                           <bdi>{part}</bdi>
                         </span>

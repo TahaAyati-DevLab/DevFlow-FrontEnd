@@ -417,6 +417,147 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       'utf8'
     );
     assert.match(dashboardCss, /\.df-state-card--tasks/);
+    assert.match(dashboardCss, /\.df-task-checkbox--loading/);
+    assert.match(dashboardCss, /\.df-task-checkbox-spinner/);
+  });
+
+  it('renders independent task checkboxes, completed design, per-task loading state, unaffected checklists, and DashboardPage wiring', async () => {
+    const { UpcomingTasksCard } = upcomingTasksCardModule;
+    const { PreferencesContext } = preferencesContextModule;
+    const { TRANSLATIONS } = translationsModule;
+
+    const sampleTasks = [
+      {
+        id: '6753abc123def45678900001',
+        title: 'Task One',
+        description: 'Pending task with checklist',
+        checklist: [
+          { id: 'c1', title: 'Checklist pending', isCompleted: false },
+          { id: 'c2', title: 'Checklist done', isCompleted: true },
+        ],
+        completed: false,
+      },
+      {
+        id: '6753abc123def45678900002',
+        title: 'Task Two',
+        description: 'Completed task with pending checklist',
+        checklist: [{ id: 'c3', title: 'Subtask stays pending', isCompleted: false }],
+        completed: true,
+      },
+    ];
+
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onToggleTask: () => {},
+      })
+    );
+
+    assert.match(
+      idleHtml,
+      /aria-checked="false"[^>]*aria-busy="false"[^>]*class="df-task-checkbox"[^>]*aria-label="Mark &quot;Task One&quot; as completed"/
+    );
+    assert.match(
+      idleHtml,
+      /aria-checked="true"[^>]*aria-busy="false"[^>]*class="df-task-checkbox df-task-checkbox--checked"[^>]*aria-label="Mark &quot;Task Two&quot; as pending"/
+    );
+    assert.match(idleHtml, /class="df-task-title"[^>]*><bdi>Task One<\/bdi>/);
+    assert.match(
+      idleHtml,
+      /class="df-task-title df-task-title--done"[^>]*><bdi>Task Two<\/bdi>/
+    );
+    // Checklist item on completed Task Two remains pending (no --done class on checklist item/bullet)
+    assert.match(
+      idleHtml,
+      /class="df-task-checklist-preview-item"[^>]*><span class="df-task-checklist-bullet"[^>]*><\/span><span><bdi>Subtask stays pending<\/bdi>/
+    );
+    assert.match(idleHtml, /0\/2|1\/2/);
+    assert.match(idleHtml, /0\/1/);
+
+    // Only Task One's checkbox enters loading state; Task Two remains untouched and interactive
+    const loadingTaskHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onToggleTask: () => {},
+        updatingTaskIds: new Set(['6753abc123def45678900001']),
+      })
+    );
+    assert.match(
+      loadingTaskHtml,
+      /aria-busy="true"[^>]*class="df-task-checkbox df-task-checkbox--loading"[^>]*disabled=""[^>]*aria-label="Mark &quot;Task One&quot; as completed"><svg[^>]*df-task-checkbox-spinner/
+    );
+    assert.match(
+      loadingTaskHtml,
+      /aria-busy="false"[^>]*class="df-task-checkbox df-task-checkbox--checked"[^>]*aria-label="Mark &quot;Task Two&quot; as pending"/
+    );
+    assert.equal(
+      /aria-label="Mark &quot;Task Two&quot; as pending"[^>]*disabled=""/.test(
+        loadingTaskHtml
+      ),
+      false
+    );
+
+    // Task without ID keeps checkbox disabled
+    const noIdHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [{ id: '', title: 'Missing ID Task', completed: false }],
+        onToggleTask: () => {},
+      })
+    );
+    assert.match(
+      noIdHtml,
+      /aria-label="Mark &quot;Missing ID Task&quot; as completed"[^>]*disabled=""|disabled=""[^>]*aria-label="Mark &quot;Missing ID Task&quot; as completed"/
+    );
+
+    // Persian localization check for checkbox aria-labels
+    const faHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(UpcomingTasksCard, {
+          tasks: sampleTasks,
+          onToggleTask: () => {},
+        })
+      )
+    );
+    assert.match(faHtml, /علامت‌گذاری «Task One» به عنوان تکمیل‌شده/);
+    assert.match(faHtml, /علامت‌گذاری «Task Two» به عنوان در انتظار/);
+
+    // DashboardPage wiring checks
+    const dashboardPageSource = await fs.readFile(
+      path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    assert.match(dashboardPageSource, /updateTaskStatus/);
+    assert.match(dashboardPageSource, /applyTaskStatusUpdate/);
+    assert.match(dashboardPageSource, /setTaskCompleted/);
+    assert.match(dashboardPageSource, /pendingTaskStatusIdsRef/);
+    assert.match(dashboardPageSource, /updatingTaskIds/);
+    assert.match(dashboardPageSource, /taskStatusAbortRefs/);
+    assert.match(dashboardPageSource, /handleToggleTask/);
+    const togglePropMatches =
+      dashboardPageSource.match(/onToggleTask=\{handleToggleTask\}/g) ?? [];
+    assert.equal(
+      togglePropMatches.length,
+      2,
+      'DashboardPage must wire onToggleTask to both Overview and Tasks views'
+    );
+    const updatingPropMatches =
+      dashboardPageSource.match(/updatingTaskIds=\{updatingTaskIds\}/g) ?? [];
+    assert.equal(
+      updatingPropMatches.length,
+      2,
+      'DashboardPage must pass updatingTaskIds to both Overview and Tasks views'
+    );
   });
 
   it('renders Edit and Delete actions on main Tasks only, populates EditTaskModal with preserved read-only checklist, renders DeleteTaskModal confirmation, and wires DashboardPage UI', async () => {
@@ -614,12 +755,16 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.ok(TRANSLATIONS.fa.editTaskModal.submit);
     assert.ok(TRANSLATIONS.en.deleteTaskModal.confirm);
     assert.ok(TRANSLATIONS.fa.deleteTaskModal.confirm);
+    assert.ok(TRANSLATIONS.en.states.taskDeletedPrefix);
+    assert.ok(TRANSLATIONS.en.states.taskDeletedSuffix);
+    assert.ok(TRANSLATIONS.fa.states.taskDeletedPrefix);
+    assert.ok(TRANSLATIONS.fa.states.taskDeletedSuffix);
     assert.ok(TRANSLATIONS.en.states.taskEditUnavailable);
     assert.ok(TRANSLATIONS.fa.states.taskEditUnavailable);
     assert.ok(TRANSLATIONS.en.states.taskDeleteUnavailable);
     assert.ok(TRANSLATIONS.fa.states.taskDeleteUnavailable);
 
-    // DashboardPage wiring & UI-only requirement checks (no backend task edit/delete API calls yet)
+    // DashboardPage wiring checks for task edit (UI-only) & task delete (API-wired)
     const dashboardPageSource = await fs.readFile(
       path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
       'utf8'
@@ -644,10 +789,12 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       'utf8'
     );
     assert.equal(
-      /apiClient\.(put|patch|delete)/.test(taskServiceSource),
+      /\bupdateTask\b/.test(taskServiceSource),
       false,
-      'Backend task edit/delete API requests must not be added yet'
+      'Backend task edit API request must not be added yet'
     );
+    assert.match(taskServiceSource, /export async function deleteTask\b/);
+    assert.match(taskServiceSource, /export function removeTaskFromList\b/);
 
     const editTaskModalSource = await fs.readFile(
       path.join(frontendRoot, 'src/components/dashboard/EditTaskModal.tsx'),
@@ -669,5 +816,112 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.match(dashboardCss, /\.df-task-edit-btn/);
     assert.match(dashboardCss, /\.df-task-delete-btn/);
     assert.match(dashboardCss, /\.df-task-checklist--readonly/);
+  });
+
+  it('removes a deleted task and its checklist items immediately from UI state without affecting other tasks and wires DashboardPage deletion flow', async () => {
+    const { UpcomingTasksCard } = upcomingTasksCardModule;
+    const { WelcomeOverviewCard } = welcomeOverviewCardModule;
+    const { removeTaskFromList } = taskServiceModule;
+
+    const initialTasks = [
+      {
+        id: '6753abc123def45678901001',
+        title: 'Task To Delete',
+        description: 'Will be removed',
+        checklist: [
+          { id: 'c_del_1', title: 'Deleted checklist item 1', isCompleted: false },
+          { id: 'c_del_2', title: 'Deleted checklist item 2', isCompleted: true },
+        ],
+        completed: false,
+      },
+      {
+        id: '6753abc123def45678901002',
+        title: 'Task To Preserve',
+        description: 'Remains unaffected',
+        checklist: [
+          { id: 'c_keep_1', title: 'Preserved checklist item 1', isCompleted: false },
+          { id: 'c_keep_2', title: 'Preserved checklist item 2', isCompleted: true },
+        ],
+        completed: false,
+      },
+    ];
+
+    const deletingHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: initialTasks,
+        onRequestEdit: () => {},
+        onRequestDelete: () => {},
+        deletingTaskId: '6753abc123def45678901001',
+      })
+    );
+    assert.match(
+      deletingHtml,
+      /aria-label="Delete task: Task To Delete"[^>]*aria-busy="true"/
+    );
+    assert.match(
+      deletingHtml,
+      /aria-label="Delete task: Task To Delete"[^>]*disabled=""|disabled=""[^>]*aria-label="Delete task: Task To Delete"/
+    );
+    assert.match(deletingHtml, /Deleted checklist item 1/);
+    assert.match(deletingHtml, /Preserved checklist item 1/);
+
+    const remainingTasks = removeTaskFromList(
+      initialTasks,
+      '6753abc123def45678901001'
+    );
+    assert.equal(remainingTasks.length, 1);
+    assert.strictEqual(remainingTasks[0], initialTasks[1]);
+    assert.strictEqual(remainingTasks[0].checklist, initialTasks[1].checklist);
+
+    const afterDeleteCardHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: remainingTasks,
+        onRequestEdit: () => {},
+        onRequestDelete: () => {},
+      })
+    );
+    assert.equal(/Task To Delete/.test(afterDeleteCardHtml), false);
+    assert.equal(/Deleted checklist item 1/.test(afterDeleteCardHtml), false);
+    assert.equal(/Deleted checklist item 2/.test(afterDeleteCardHtml), false);
+    assert.match(afterDeleteCardHtml, /Task To Preserve/);
+    assert.match(afterDeleteCardHtml, /Preserved checklist item 1/);
+    assert.match(afterDeleteCardHtml, /Preserved checklist item 2/);
+    assert.match(afterDeleteCardHtml, /1\/2/);
+
+    const afterDeleteWelcomeHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        { initialEntries: ['/dashboard'] },
+        React.createElement(WelcomeOverviewCard, {
+          user: { name: 'Alex Morgan' },
+          projects: [],
+          tasks: remainingTasks,
+          activities: [],
+          statusFilter: 'all',
+          onStatusFilterChange: () => {},
+        })
+      )
+    );
+    assert.match(afterDeleteWelcomeHtml, /1 pending/);
+    assert.equal(/Task To Delete/.test(afterDeleteWelcomeHtml), false);
+
+    const dashboardPageSource = await fs.readFile(
+      path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    assert.match(dashboardPageSource, /deleteTask/);
+    assert.match(dashboardPageSource, /removeTaskFromList/);
+    assert.match(dashboardPageSource, /setDeletingTaskId/);
+    assert.match(dashboardPageSource, /deleteTaskAbortRef/);
+    assert.match(dashboardPageSource, /handleDeleteTask/);
+    assert.match(dashboardPageSource, /taskDeleteErrorMessages/);
+    assert.match(dashboardPageSource, /taskDeletedPrefix/);
+    assert.match(dashboardPageSource, /taskDeletedSuffix/);
+    assert.equal(/taskDeleteUnavailable/.test(dashboardPageSource), false);
+    assert.equal(
+      (dashboardPageSource.match(/deletingTaskId=\{deletingTaskId\}/g) ?? []).length,
+      2,
+      'DashboardPage must pass deletingTaskId to both Overview and Tasks views'
+    );
   });
 });

@@ -15,6 +15,7 @@ import {
   getApproximateLocation,
   type ApproxLocation,
 } from '../../services/locationService';
+import { isTaskCompleted } from '../../services/taskService';
 import type {
   ActivityItem,
   DashboardStats,
@@ -198,7 +199,7 @@ export const WelcomeOverviewCard = memo(function WelcomeOverviewCard({
         : t.welcome.greetingEvening;
 
   const pendingTasks = useMemo(
-    () => tasks.filter((task) => !(task.completed ?? task.isCompleted)),
+    () => tasks.filter((task) => !isTaskCompleted(task)),
     [tasks]
   );
   const nextDeadline =

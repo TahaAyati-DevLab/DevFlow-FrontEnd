@@ -432,7 +432,7 @@ describe('DevFlow automatic Access Token renewal', () => {
     const { loginUser } = authServiceModule;
     const { getDashboardData } = dashboardServiceModule;
     const { getCategories } = categoryServiceModule;
-    const { createTask, getTasks } = taskServiceModule;
+    const { createTask, deleteTask, getTasks, updateTaskStatus } = taskServiceModule;
     const {
       mountTokenRefreshLifecycle,
       refreshAccessToken,
@@ -484,6 +484,8 @@ describe('DevFlow automatic Access Token renewal', () => {
     let serverRefreshCalls = 0;
     let serverLogin401Calls = 0;
     const createdTaskPayloads = [];
+    const updatedTaskStatusPayloads = [];
+    const deletedTaskIds = [];
 
     const server = http.createServer((req, res) => {
       const chunks = [];
@@ -574,6 +576,36 @@ describe('DevFlow automatic Access Token renewal', () => {
           return;
         }
 
+        if (req.method === 'PUT' && req.url === '/api/task/t1') {
+          updatedTaskStatusPayloads.push(body);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Updated',
+              data: {
+                _id: 't1',
+                title: 'Ship auth',
+                isCompleted: body.isCompleted,
+              },
+            })
+          );
+          return;
+        }
+
+        if (req.method === 'DELETE' && req.url === '/api/task/t_del') {
+          deletedTaskIds.push('t_del');
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Deleted',
+              data: { _id: 't_del' },
+            })
+          );
+          return;
+        }
+
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ success: false, message: 'Not found' }));
       });
@@ -619,8 +651,8 @@ describe('DevFlow automatic Access Token renewal', () => {
       await loginUser({ email: 'alex@devflow.io', password: 'secret' });
       assert.equal(accessTokenVersion, 1);
 
-      // Simulate 4 simultaneous requests returning 401 + concurrent return revalidation.
-      const [dashboard, categories, tasks, created] = await Promise.all([
+      // Simulate 6 simultaneous requests returning 401 + concurrent return revalidation.
+      const [dashboard, categories, tasks, created, statusUpdated, deleted] = await Promise.all([
         getDashboardData(),
         getCategories(),
         getTasks(),
@@ -629,6 +661,8 @@ describe('DevFlow automatic Access Token renewal', () => {
           description: 'Ensure POST JSON body survives 401 retry',
           checklist: [{ title: 'Check body', isCompleted: true }],
         }),
+        updateTaskStatus('t1', { isCompleted: true }),
+        deleteTask('t_del'),
         Promise.resolve().then(() => revalidateSessionOnReturn({ trigger: 'visibility' })),
       ]);
 
@@ -638,6 +672,10 @@ describe('DevFlow automatic Access Token renewal', () => {
       assert.deepEqual(categories, [{ id: 'c1', title: 'Core' }]);
       assert.equal(tasks[0].title, 'Ship auth');
       assert.equal(created.task.title, 'Verify retry payload');
+      assert.equal(statusUpdated.task.completed, true);
+      assert.deepEqual(deleted, { deletedId: 't_del', message: 'Deleted' });
+      assert.deepEqual(deletedTaskIds, ['t_del']);
+      assert.deepEqual(updatedTaskStatusPayloads, [{ isCompleted: true }]);
       assert.deepEqual(createdTaskPayloads, [
         {
           title: 'Verify retry payload',

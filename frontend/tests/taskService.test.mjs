@@ -1069,6 +1069,914 @@ describe('DevFlow task service', () => {
     }
   });
 
+  it('sends PUT /api/task/:id with strictly { isCompleted: boolean }, parses all server responses, and preserves checklist items', async () => {
+    const { apiClient, parseBackendError, registerNotFoundHandler } = apiClientModule;
+    const {
+      applyTaskStatusUpdate,
+      getTaskIdentifier,
+      isTaskCompleted,
+      parseUpdateTaskStatusResponse,
+      resolveTaskErrorMessage,
+      setTaskCompleted,
+      updateTaskStatus,
+    } = taskServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+
+      const body = JSON.parse(config.data);
+      return {
+        data: {
+          success: true,
+          message: 'Task status updated.',
+          data: {
+            _id: '6753abc123def45678901234',
+            title: 'Implement completion toggle',
+            description: 'Keep checklist untouched',
+            checklist: [
+              { _id: 'chk_1', title: 'Keep pending', isCompleted: false },
+              { _id: 'chk_2', title: 'Keep done', isCompleted: true },
+            ],
+            isCompleted: body.isCompleted,
+            status: body.isCompleted ? 'completed' : 'pending',
+            updatedAt: '2026-12-14T10:30:00.000Z',
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const completeResult = await updateTaskStatus('6753abc123def45678901234', {
+        isCompleted: true,
+      });
+      const pendingResult = await updateTaskStatus('6753abc123def45678901234', {
+        isCompleted: false,
+      });
+
+      assert.equal(capturedRequests.length, 2);
+      assert.equal(capturedRequests[0].method, 'put');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/task/6753abc123def45678901234');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.equal(capturedRequests[0].headers['Content-Type'], 'application/json');
+
+      const bodyTrue = JSON.parse(capturedRequests[0].data);
+      const bodyFalse = JSON.parse(capturedRequests[1].data);
+      assert.deepEqual(bodyTrue, { isCompleted: true });
+      assert.deepEqual(bodyFalse, { isCompleted: false });
+      assert.deepEqual(Object.keys(bodyTrue), ['isCompleted']);
+      assert.equal(typeof bodyTrue.isCompleted, 'boolean');
+      assert.equal(typeof bodyFalse.isCompleted, 'boolean');
+
+      assert.equal(completeResult.message, 'Task status updated.');
+      assert.equal(completeResult.task.id, '6753abc123def45678901234');
+      assert.equal(completeResult.task.completed, true);
+      assert.equal('checklist' in completeResult.task, false);
+      assert.equal(pendingResult.task.completed, false);
+
+      // URL-encodes IDs and rejects invalid inputs
+      await updateTaskStatus('task/special?1', { isCompleted: true });
+      assert.equal(capturedRequests[2].url, '/task/task%2Fspecial%3F1');
+      await assert.rejects(
+        () => updateTaskStatus('   ', { isCompleted: true }),
+        /Task identifier is required/
+      );
+      await assert.rejects(
+        () => updateTaskStatus('task_1', { isCompleted: 'true' }),
+        /Task completion status must be a boolean/
+      );
+
+      // Response parsing shapes & authoritative server value
+      assert.deepEqual(
+        parseUpdateTaskStatusResponse(
+          {
+            success: true,
+            data: { _id: 't_srv', isCompleted: false },
+          },
+          't_srv',
+          true
+        ),
+        {
+          task: { id: 't_srv', completed: false },
+        }
+      );
+      assert.deepEqual(
+        parseUpdateTaskStatusResponse({
+          success: true,
+          message: 'Updated',
+          task: { id: 't_2', completed: true },
+        }),
+        {
+          task: { id: 't_2', completed: true },
+          message: 'Updated',
+        }
+      );
+      assert.deepEqual(
+        parseUpdateTaskStatusResponse({
+          _id: 't_3',
+          isCompleted: true,
+        }),
+        {
+          task: { id: 't_3', completed: true },
+        }
+      );
+      assert.deepEqual(
+        parseUpdateTaskStatusResponse(
+          { success: true, message: 'Task updated.' },
+          't_4',
+          true
+        ),
+        {
+          task: { id: 't_4', completed: true },
+          message: 'Task updated.',
+        }
+      );
+      assert.deepEqual(parseUpdateTaskStatusResponse('', 't_5', false), {
+        task: { id: 't_5', completed: false },
+      });
+
+      assert.throws(
+        () => parseUpdateTaskStatusResponse({ unexpected: true }, 't_6', true),
+        /Invalid task response/
+      );
+      assert.throws(
+        () => parseUpdateTaskStatusResponse('<!doctype html><html></html>', 't_6', true),
+        /Invalid task response/
+      );
+      assert.throws(
+        () =>
+          parseUpdateTaskStatusResponse(
+            { success: false, message: 'Cannot update archived task.' },
+            't_6',
+            true
+          ),
+        /Cannot update archived task\./
+      );
+
+      // Pure state helpers leave checklist items and other properties untouched
+      const originalChecklist = [
+        { _id: 'chk_1', title: 'Keep pending', isCompleted: false },
+        { _id: 'chk_2', title: 'Keep done', isCompleted: true },
+      ];
+      const existingTask = {
+        id: '6753abc123def45678901234',
+        title: 'Implement completion toggle',
+        description: 'Keep checklist untouched',
+        checklist: originalChecklist,
+        completed: false,
+        priority: 'high',
+      };
+      assert.equal(getTaskIdentifier(existingTask), '6753abc123def45678901234');
+      assert.equal(getTaskIdentifier({ id: '', _id: 'mongo_1' }), 'mongo_1');
+      assert.equal(getTaskIdentifier({ id: '' }), undefined);
+      assert.equal(isTaskCompleted(existingTask), false);
+      assert.equal(isTaskCompleted({ isCompleted: true }), true);
+
+      const optimisticTask = setTaskCompleted(existingTask, true);
+      assert.equal(optimisticTask.completed, true);
+      assert.strictEqual(optimisticTask.checklist, originalChecklist);
+
+      const syncedTask = applyTaskStatusUpdate(optimisticTask, completeResult.task);
+      assert.equal(syncedTask.completed, true);
+      assert.equal(syncedTask.status, 'completed');
+      assert.equal(syncedTask.updatedAt, '2026-12-14T10:30:00.000Z');
+      assert.strictEqual(syncedTask.checklist, originalChecklist);
+      assert.deepEqual(syncedTask.checklist, [
+        { _id: 'chk_1', title: 'Keep pending', isCompleted: false },
+        { _id: 'chk_2', title: 'Keep done', isCompleted: true },
+      ]);
+
+      const revertedTask = setTaskCompleted(optimisticTask, false);
+      assert.equal(revertedTask.completed, false);
+      assert.strictEqual(revertedTask.checklist, originalChecklist);
+
+      // Error handling (400 / 401 / 403 / 404 without full-page hijacking / 500 / network / abort)
+      const resolverMessages = {
+        serverError: 'Server error',
+        networkError: 'Network error',
+        notFoundError: 'Fallback task not found',
+        fallbackError: 'Fallback update error',
+      };
+
+      for (const [status, data, expected] of [
+        [
+          400,
+          {
+            success: false,
+            message: 'Validation failed.',
+            errors: [{ field: 'isCompleted', message: 'isCompleted must be a boolean.' }],
+          },
+          'isCompleted must be a boolean.',
+        ],
+        [401, { success: false, message: 'Authentication required.' }, 'Authentication required.'],
+        [403, { success: false, message: 'Permission denied.' }, 'Permission denied.'],
+        [404, { success: false, message: 'Task not found.' }, 'Task not found.'],
+        [404, '', 'Fallback task not found'],
+        [500, { success: false, message: 'MongoServerError: stack trace' }, 'Server error'],
+      ]) {
+        apiClient.defaults.adapter = async (config) => {
+          throw new AxiosError(
+            `Request failed with status code ${status}`,
+            'ERR_BAD_REQUEST',
+            config,
+            {},
+            {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config,
+              data,
+            }
+          );
+        };
+
+        await assert.rejects(
+          () => updateTaskStatus('6753abc123def45678901234', { isCompleted: true }),
+          (err) => {
+            assert.equal(parseBackendError(err).statusCode, status);
+            assert.equal(resolveTaskErrorMessage(err, resolverMessages), expected);
+            return true;
+          }
+        );
+      }
+      assert.equal(notFoundCalls, 0, 'PUT /api/task/:id 404 must not trigger full-page NotFoundView');
+
+      apiClient.defaults.adapter = async (config) => {
+        throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+      };
+      await assert.rejects(
+        () => updateTaskStatus('6753abc123def45678901234', { isCompleted: true }),
+        (err) => {
+          assert.equal(resolveTaskErrorMessage(err, resolverMessages), 'Network error');
+          return true;
+        }
+      );
+
+      apiClient.defaults.adapter = async (config) => {
+        if (config.signal?.aborted) {
+          const canceled = new Error('canceled');
+          canceled.name = 'CanceledError';
+          throw canceled;
+        }
+        return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+      };
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(
+        () =>
+          updateTaskStatus(
+            '6753abc123def45678901234',
+            { isCompleted: true },
+            controller.signal
+          ),
+        (err) => err.name === 'CanceledError' || err.name === 'AbortError'
+      );
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+
+    // Real HTTP TCP integration with session cookies & checklist preservation
+    const originalBaseUrl = apiClient.defaults.baseURL;
+    const serverTasks = new Map([
+      [
+        '6753abc123def45678901234',
+        {
+          _id: '6753abc123def45678901234',
+          title: 'HTTP task A',
+          description: 'Checklist stays untouched',
+          checklist: [
+            { _id: 'c1', title: 'Checklist 1', isCompleted: false },
+            { _id: 'c2', title: 'Checklist 2', isCompleted: true },
+          ],
+          isCompleted: false,
+          creator: 'usr_alice',
+        },
+      ],
+      [
+        '6753abc123def45678909999',
+        {
+          _id: '6753abc123def45678909999',
+          title: 'HTTP task B',
+          description: 'Remains pending',
+          checklist: [],
+          isCompleted: false,
+          creator: 'usr_alice',
+        },
+      ],
+    ]);
+    const putRequests = [];
+
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        const rawBody = Buffer.concat(chunks).toString('utf8');
+        const body = rawBody ? JSON.parse(rawBody) : null;
+        const hasValidSession = /(?:^|;\s*)df_session=sess_alice/.test(
+          req.headers.cookie ?? ''
+        );
+
+        if (req.method === 'PUT' && req.url?.startsWith('/api/task/')) {
+          const taskId = decodeURIComponent(req.url.slice('/api/task/'.length));
+          putRequests.push({ method: req.method, url: req.url, body });
+
+          if (!hasValidSession) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                message: 'Authentication required. Please log in to continue.',
+              })
+            );
+            return;
+          }
+
+          const task = serverTasks.get(taskId);
+          if (!task) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, message: 'Task not found.' }));
+            return;
+          }
+
+          if (typeof body?.isCompleted !== 'boolean' || Object.keys(body).length !== 1) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                success: false,
+                message: 'Only boolean isCompleted is allowed.',
+              })
+            );
+            return;
+          }
+
+          task.isCompleted = body.isCompleted;
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Task updated.',
+              data: task,
+            })
+          );
+          return;
+        }
+
+        if (req.method === 'GET' && req.url === '/api/task') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              data: Array.from(serverTasks.values()),
+            })
+          );
+          return;
+        }
+
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ success: false, message: 'Not found' }));
+      });
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    let sendCookie = false;
+    const reqInterceptorId = apiClient.interceptors.request.use((config) => {
+      if (config.withCredentials && sendCookie) {
+        config.headers.Cookie = 'df_session=sess_alice';
+      }
+      return config;
+    });
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+
+      await assert.rejects(
+        () => updateTaskStatus('6753abc123def45678901234', { isCompleted: true }),
+        (err) => {
+          assert.equal(err.message, 'Authentication required. Please log in to continue.');
+          return true;
+        }
+      );
+
+      sendCookie = true;
+      const markedDone = await updateTaskStatus('6753abc123def45678901234', {
+        isCompleted: true,
+      });
+      assert.equal(markedDone.task.completed, true);
+
+      let fetched = await taskServiceModule.getTasks();
+      assert.equal(fetched[0].completed, true);
+      assert.equal(fetched[1].completed, false);
+      assert.deepEqual(fetched[0].checklist, [
+        { _id: 'c1', title: 'Checklist 1', isCompleted: false },
+        { _id: 'c2', title: 'Checklist 2', isCompleted: true },
+      ]);
+
+      const reverted = await updateTaskStatus('6753abc123def45678901234', {
+        isCompleted: false,
+      });
+      assert.equal(reverted.task.completed, false);
+
+      fetched = await taskServiceModule.getTasks();
+      assert.equal(fetched[0].completed, false);
+      assert.equal(fetched[1].completed, false);
+      assert.deepEqual(fetched[0].checklist, [
+        { _id: 'c1', title: 'Checklist 1', isCompleted: false },
+        { _id: 'c2', title: 'Checklist 2', isCompleted: true },
+      ]);
+
+      assert.equal(putRequests.length, 3);
+      assert.deepEqual(putRequests[1], {
+        method: 'PUT',
+        url: '/api/task/6753abc123def45678901234',
+        body: { isCompleted: true },
+      });
+      assert.deepEqual(putRequests[2], {
+        method: 'PUT',
+        url: '/api/task/6753abc123def45678901234',
+        body: { isCompleted: false },
+      });
+    } finally {
+      apiClient.interceptors.request.eject(reqInterceptorId);
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('sends DELETE /api/task/:id with dynamic ID, withCredentials: true, skips global 404 hijacking, and handles all responses and errors', async () => {
+    const { apiClient, parseBackendError, registerNotFoundHandler } = apiClientModule;
+    const {
+      deleteTask,
+      parseDeleteTaskResponse,
+      removeTaskFromList,
+      resolveTaskErrorMessage,
+    } = taskServiceModule;
+    const { AxiosError } = await viteServer.ssrLoadModule('axios');
+    const originalAdapter = apiClient.defaults.adapter;
+    const capturedRequests = [];
+    let notFoundCalls = 0;
+
+    registerNotFoundHandler(() => {
+      notFoundCalls += 1;
+    });
+
+    apiClient.defaults.adapter = async (config) => {
+      capturedRequests.push(config);
+      if (config.signal?.aborted) {
+        const canceled = new Error('canceled');
+        canceled.name = 'CanceledError';
+        throw canceled;
+      }
+
+      return {
+        data: {
+          success: true,
+          message: 'Task deleted successfully.',
+          data: {
+            _id: '6753abc123def45678901234',
+            title: 'Task to remove',
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    try {
+      const deleted = await deleteTask('6753abc123def45678901234');
+      assert.equal(capturedRequests.length, 1);
+      assert.equal(capturedRequests[0].method, 'delete');
+      assert.equal(capturedRequests[0].baseURL, '/api');
+      assert.equal(capturedRequests[0].url, '/task/6753abc123def45678901234');
+      assert.equal(capturedRequests[0].withCredentials, true);
+      assert.equal(capturedRequests[0].skipNotFoundInterceptor, true);
+      assert.deepEqual(deleted, {
+        deletedId: '6753abc123def45678901234',
+        message: 'Task deleted successfully.',
+      });
+
+      await deleteTask('task/special?1');
+      assert.equal(capturedRequests[1].url, '/task/task%2Fspecial%3F1');
+
+      await assert.rejects(() => deleteTask('   '), /Task identifier is required/);
+
+      // Response parsing shapes
+      assert.deepEqual(parseDeleteTaskResponse(undefined), {});
+      assert.deepEqual(parseDeleteTaskResponse(null, 't_204'), { deletedId: 't_204' });
+      assert.deepEqual(parseDeleteTaskResponse('', 't_empty'), { deletedId: 't_empty' });
+      assert.deepEqual(
+        parseDeleteTaskResponse({ success: true, message: 'Removed', task: { id: 't_2' } }),
+        { deletedId: 't_2', message: 'Removed' }
+      );
+      assert.deepEqual(
+        parseDeleteTaskResponse({ message: 'Deleted', deletedId: 't_3' }),
+        { deletedId: 't_3', message: 'Deleted' }
+      );
+      assert.deepEqual(
+        parseDeleteTaskResponse({ success: true }, 't_4'),
+        { deletedId: 't_4' }
+      );
+
+      assert.throws(
+        () => parseDeleteTaskResponse('<!doctype html><html></html>'),
+        /Invalid task response/
+      );
+      assert.throws(
+        () => parseDeleteTaskResponse({ unexpected: true }),
+        /Invalid task response/
+      );
+      assert.throws(
+        () => parseDeleteTaskResponse([]),
+        /Invalid task response/
+      );
+      assert.throws(
+        () => parseDeleteTaskResponse({ success: false, message: 'Cannot delete locked task.' }),
+        /Cannot delete locked task\./
+      );
+
+      // Pure state removal leaves remaining tasks and their checklist items completely untouched
+      const keepChecklist1 = [
+        { _id: 'chk_a', title: 'Keep A', isCompleted: false },
+        { _id: 'chk_b', title: 'Keep B', isCompleted: true },
+      ];
+      const keepChecklist2 = [{ _id: 'chk_c', title: 'Keep C', isCompleted: false }];
+      const task1 = {
+        id: 't_keep_1',
+        title: 'First task',
+        description: 'Stays',
+        checklist: keepChecklist1,
+        completed: false,
+      };
+      const task2 = {
+        id: '',
+        _id: 't_delete_2',
+        title: 'Task with checklist to delete',
+        description: 'Removed',
+        checklist: [
+          { _id: 'chk_del_1', title: 'Gone 1', isCompleted: false },
+          { _id: 'chk_del_2', title: 'Gone 2', isCompleted: true },
+        ],
+        completed: false,
+      };
+      const task3 = {
+        id: 't_keep_3',
+        title: 'Third task',
+        description: 'Also stays',
+        checklist: keepChecklist2,
+        completed: true,
+      };
+
+      const afterDelete = removeTaskFromList([task1, task2, task3], 't_delete_2');
+      assert.equal(afterDelete.length, 2);
+      assert.strictEqual(afterDelete[0], task1);
+      assert.strictEqual(afterDelete[1], task3);
+      assert.strictEqual(afterDelete[0].checklist, keepChecklist1);
+      assert.strictEqual(afterDelete[1].checklist, keepChecklist2);
+      assert.deepEqual(
+        removeTaskFromList([task1, task2], '   '),
+        [task1, task2]
+      );
+
+      // Failed deletion (400 / 401 / 403 / 404 without global hijacking / 500 / network / 200 false / abort)
+      const resolverMessages = {
+        serverError: 'Server error',
+        networkError: 'Network error',
+        notFoundError: 'Task not found. It may have been deleted.',
+        fallbackError: 'Unable to delete task. Please try again.',
+      };
+
+      for (const [status, data, expected] of [
+        [400, { success: false, message: 'Invalid task ID.' }, 'Invalid task ID.'],
+        [401, { success: false, message: 'Authentication required.' }, 'Authentication required.'],
+        [403, { success: false, message: 'You do not have permission to delete this task.' }, 'You do not have permission to delete this task.'],
+        [404, { success: false, message: 'Task not found.' }, 'Task not found.'],
+        [404, '', 'Task not found. It may have been deleted.'],
+        [500, { success: false, message: 'MongoServerError: stack trace' }, 'Server error'],
+      ]) {
+        apiClient.defaults.adapter = async (config) => {
+          throw new AxiosError(
+            `Request failed with status code ${status}`,
+            'ERR_BAD_REQUEST',
+            config,
+            {},
+            {
+              status,
+              statusText: 'Error',
+              headers: {},
+              config,
+              data,
+            }
+          );
+        };
+
+        await assert.rejects(
+          () => deleteTask('6753abc123def45678901234'),
+          (err) => {
+            assert.equal(parseBackendError(err).statusCode, status);
+            assert.equal(resolveTaskErrorMessage(err, resolverMessages), expected);
+            return true;
+          }
+        );
+      }
+      assert.equal(notFoundCalls, 0, 'DELETE /api/task/:id 404 must not trigger full-page NotFoundView');
+
+      apiClient.defaults.adapter = async (config) => {
+        throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+      };
+      await assert.rejects(
+        () => deleteTask('6753abc123def45678901234'),
+        (err) => {
+          assert.equal(resolveTaskErrorMessage(err, resolverMessages), 'Network error');
+          return true;
+        }
+      );
+
+      apiClient.defaults.adapter = async (config) => ({
+        data: { success: false, message: 'Task cannot be deleted right now.' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      });
+      await assert.rejects(
+        () => deleteTask('6753abc123def45678901234'),
+        (err) => {
+          assert.equal(
+            resolveTaskErrorMessage(err, resolverMessages),
+            'Task cannot be deleted right now.'
+          );
+          return true;
+        }
+      );
+
+      apiClient.defaults.adapter = async (config) => {
+        if (config.signal?.aborted) {
+          const canceled = new Error('canceled');
+          canceled.name = 'CanceledError';
+          throw canceled;
+        }
+        return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+      };
+      const controller = new AbortController();
+      controller.abort();
+      await assert.rejects(
+        () => deleteTask('6753abc123def45678901234', controller.signal),
+        (err) => err.name === 'CanceledError' || err.name === 'AbortError'
+      );
+    } finally {
+      registerNotFoundHandler(null);
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('completes real HTTP DELETE /api/task/:id over TCP with auth cookies and preserves remaining tasks and checklists', async () => {
+    const { apiClient } = apiClientModule;
+    const { deleteTask, getTasks, resolveTaskErrorMessage } = taskServiceModule;
+    const originalBaseUrl = apiClient.defaults.baseURL;
+
+    const tasksByUser = new Map([
+      [
+        'usr_alice',
+        [
+          {
+            _id: 'alice_t1',
+            title: 'Delete me',
+            description: 'Task with checklist to remove',
+            checklist: [
+              { _id: 'c1', title: 'Removed item 1', isCompleted: false },
+              { _id: 'c2', title: 'Removed item 2', isCompleted: true },
+            ],
+            isCompleted: false,
+          },
+          {
+            _id: 'alice_t2',
+            title: 'Keep me',
+            description: 'Remaining task stays untouched',
+            checklist: [{ _id: 'c3', title: 'Keep checklist item', isCompleted: true }],
+            isCompleted: true,
+          },
+        ],
+      ],
+      [
+        'usr_bob',
+        [
+          {
+            _id: 'bob_t1',
+            title: 'Bob task',
+            description: 'Isolated from Alice',
+            checklist: [{ _id: 'c4', title: 'Bob checklist item', isCompleted: false }],
+            isCompleted: false,
+          },
+        ],
+      ],
+    ]);
+
+    const observedDeleteRequests = [];
+
+    const server = http.createServer((req, res) => {
+      const cookieHeader = req.headers.cookie ?? '';
+      const sessionMatch = /(?:^|;\s*)df_session=([^;]+)/.exec(cookieHeader);
+      const token = sessionMatch?.[1];
+      const userId =
+        token === 'sess_alice'
+          ? 'usr_alice'
+          : token === 'sess_bob'
+            ? 'usr_bob'
+            : undefined;
+
+      if (req.method === 'DELETE' && req.url?.startsWith('/api/task/')) {
+        const taskId = decodeURIComponent(req.url.slice('/api/task/'.length));
+        observedDeleteRequests.push({
+          method: req.method,
+          url: req.url,
+          cookie: cookieHeader,
+          taskId,
+        });
+
+        if (!userId) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              message: 'Authentication required. Please log in to continue.',
+            })
+          );
+          return;
+        }
+
+        const userTasks = tasksByUser.get(userId) ?? [];
+        const targetIndex = userTasks.findIndex((item) => item._id === taskId);
+        if (targetIndex === -1) {
+          const belongsToOtherUser = Array.from(tasksByUser.entries()).some(
+            ([otherUser, list]) =>
+              otherUser !== userId && list.some((item) => item._id === taskId)
+          );
+          res.writeHead(belongsToOtherUser ? 403 : 404, {
+            'Content-Type': 'application/json',
+          });
+          res.end(
+            JSON.stringify({
+              success: false,
+              message: belongsToOtherUser
+                ? 'You do not have permission to delete this task.'
+                : 'Task not found.',
+            })
+          );
+          return;
+        }
+
+        const [deleted] = userTasks.splice(targetIndex, 1);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            message: 'Task deleted successfully.',
+            data: deleted,
+          })
+        );
+        return;
+      }
+
+      if (req.method === 'GET' && req.url === '/api/task') {
+        if (!userId) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: false,
+              message: 'Authentication required. Please log in to continue.',
+            })
+          );
+          return;
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            success: true,
+            data: tasksByUser.get(userId) ?? [],
+          })
+        );
+        return;
+      }
+
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: false, message: 'Not found' }));
+    });
+
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+
+    let activeSessionCookie = '';
+    const reqInterceptorId = apiClient.interceptors.request.use((config) => {
+      if (config.withCredentials && activeSessionCookie) {
+        config.headers.Cookie = activeSessionCookie;
+      }
+      return config;
+    });
+
+    const resolverMessages = {
+      serverError: 'Server error',
+      networkError: 'Network error',
+      notFoundError: 'Task not found. It may have been deleted.',
+      fallbackError: 'Unable to delete task. Please try again.',
+    };
+
+    try {
+      apiClient.defaults.baseURL = `http://127.0.0.1:${address.port}/api`;
+
+      // Unauthenticated delete returns 401 and leaves tasks untouched
+      await assert.rejects(
+        () => deleteTask('alice_t1'),
+        (err) => {
+          assert.equal(
+            resolveTaskErrorMessage(err, resolverMessages),
+            'Authentication required. Please log in to continue.'
+          );
+          return true;
+        }
+      );
+      assert.equal(tasksByUser.get('usr_alice')?.length, 2);
+
+      // Authenticated Alice cannot delete Bob's task (403)
+      activeSessionCookie = 'df_session=sess_alice';
+      await assert.rejects(
+        () => deleteTask('bob_t1'),
+        (err) => {
+          assert.equal(
+            resolveTaskErrorMessage(err, resolverMessages),
+            'You do not have permission to delete this task.'
+          );
+          return true;
+        }
+      );
+      assert.equal(tasksByUser.get('usr_bob')?.length, 1);
+
+      // Authenticated Alice deletes alice_t1
+      const deleteResult = await deleteTask('alice_t1');
+      assert.deepEqual(deleteResult, {
+        deletedId: 'alice_t1',
+        message: 'Task deleted successfully.',
+      });
+
+      const aliceTasks = await getTasks();
+      assert.deepEqual(aliceTasks, [
+        {
+          id: 'alice_t2',
+          title: 'Keep me',
+          description: 'Remaining task stays untouched',
+          checklist: [{ _id: 'c3', title: 'Keep checklist item', isCompleted: true }],
+          completed: true,
+        },
+      ]);
+
+      // Bob's tasks and checklist items remain completely unaffected
+      activeSessionCookie = 'df_session=sess_bob';
+      const bobTasks = await getTasks();
+      assert.deepEqual(bobTasks, [
+        {
+          id: 'bob_t1',
+          title: 'Bob task',
+          description: 'Isolated from Alice',
+          checklist: [{ _id: 'c4', title: 'Bob checklist item', isCompleted: false }],
+          completed: false,
+        },
+      ]);
+
+      assert.equal(observedDeleteRequests.length, 3);
+      assert.equal(observedDeleteRequests[2].method, 'DELETE');
+      assert.equal(observedDeleteRequests[2].url, '/api/task/alice_t1');
+      assert.equal(observedDeleteRequests[2].cookie, 'df_session=sess_alice');
+    } finally {
+      apiClient.interceptors.request.eject(reqInterceptorId);
+      apiClient.defaults.baseURL = originalBaseUrl;
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
   it('keeps taskService.ts decoupled from UI components, storage, and client-side business logic', async () => {
     const source = await fs.readFile(
       path.join(frontendRoot, 'src/services/taskService.ts'),
