@@ -1,5 +1,5 @@
 import axios, { AxiosError } from 'axios';
-import type { TaskItem } from '../types/dashboard';
+import type { TaskChecklistDisplayItem, TaskItem } from '../types/dashboard';
 import { apiClient, parseBackendError } from './apiClient';
 
 export interface TaskChecklistItem {
@@ -45,6 +45,38 @@ export interface CreateTaskFallbackInput {
   checklist?: TaskChecklistEntry[];
 }
 
+export interface UpdateTaskPayload {
+  title: string;
+  description?: string;
+  checklist?: TaskChecklistEntry[];
+}
+
+export interface UpdatedTask {
+  id?: string;
+  title: string;
+  description: string;
+  checklist: TaskChecklistEntry[];
+  completed?: boolean;
+  priority?: TaskItem['priority'];
+  project?: string;
+  dueLabel?: string;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateTaskResult {
+  task: UpdatedTask;
+  message?: string;
+}
+
+export interface UpdateTaskFallbackInput {
+  id?: string;
+  title?: string;
+  description?: string;
+  checklist?: TaskChecklistEntry[];
+}
+
 export interface UpdateTaskStatusPayload {
   isCompleted: boolean;
 }
@@ -66,6 +98,31 @@ export interface UpdateTaskStatusResult {
   task: UpdatedTaskStatus;
   message?: string;
 }
+
+export interface UpdateChecklistStatusPayload {
+  isCompleted: boolean;
+}
+
+export interface UpdatedChecklistStatus {
+  taskId?: string;
+  checklistId?: string;
+  isCompleted: boolean;
+  checklistItem?: TaskChecklistItem;
+  checklist?: TaskChecklistEntry[];
+  taskCompleted?: boolean;
+  status?: string;
+  updatedAt?: string;
+}
+
+export interface UpdateChecklistStatusResult {
+  checklistStatus: UpdatedChecklistStatus;
+  message?: string;
+}
+
+export type ToggleChecklistStatusOutcome =
+  | { status: 'succeeded'; checklistStatus: UpdatedChecklistStatus }
+  | { status: 'failed'; errorMessage: string }
+  | { status: 'ignored' };
 
 export interface DeleteTaskResult {
   deletedId?: string;
@@ -132,10 +189,60 @@ function normalizeChecklist(checklist: unknown): TaskChecklistEntry[] {
   );
 }
 
+function normalizeChecklistForUpdate(
+  checklist: unknown
+): Array<{ title: string; isCompleted: boolean }> {
+  if (!Array.isArray(checklist)) {
+    return [];
+  }
+
+  const normalized: Array<{ title: string; isCompleted: boolean }> = [];
+  for (const item of checklist) {
+    if (typeof item === 'string') {
+      const title = readString(item);
+      if (title) {
+        normalized.push({ title, isCompleted: false });
+      }
+      continue;
+    }
+
+    if (!isRecord(item)) {
+      continue;
+    }
+
+    const title = readFirstString(item.title, item.text, item.label);
+    if (!title) {
+      continue;
+    }
+
+    const isCompleted = Boolean(
+      item.isCompleted ?? item.completed ?? item.done
+    );
+    normalized.push({ title, isCompleted });
+  }
+
+  return normalized;
+}
+
 function readTaskCompleted(source: UnknownRecord): boolean | undefined {
   if (typeof source.completed === 'boolean') return source.completed;
   if (typeof source.isCompleted === 'boolean') return source.isCompleted;
   return undefined;
+}
+
+function readChecklistCompletedValue(source: UnknownRecord): boolean | undefined {
+  if (typeof source.isCompleted === 'boolean') return source.isCompleted;
+  if (typeof source.completed === 'boolean') return source.completed;
+  if (typeof source.done === 'boolean') return source.done;
+  return undefined;
+}
+
+function isEmptyResponseBody(raw: unknown): boolean {
+  return (
+    raw === undefined ||
+    raw === null ||
+    (typeof raw === 'string' && raw.trim() === '')
+  );
 }
 
 /**
@@ -143,6 +250,127 @@ function readTaskCompleted(source: UnknownRecord): boolean | undefined {
  */
 export function getTaskIdentifier(task: Pick<TaskItem, 'id' | '_id'>): string | undefined {
   return readFirstId(task.id, task._id);
+}
+
+/**
+ * Extracts the backend identifier (id or _id) from a checklist entry without inventing fallback IDs.
+ */
+export function getChecklistItemIdentifier(
+  item: TaskChecklistEntry | TaskChecklistDisplayItem
+): string | undefined {
+  if (!isRecord(item)) return undefined;
+  return readFirstId(item.id, item._id);
+}
+
+/**
+ * Resolves the current completion state of an individual checklist entry.
+ */
+export function isChecklistItemCompleted(
+  item: TaskChecklistEntry | TaskChecklistDisplayItem
+): boolean {
+  if (!isRecord(item)) return false;
+  return Boolean(readChecklistCompletedValue(item));
+}
+
+/**
+ * Builds a collision-free key identifying a specific checklist item within a specific task.
+ */
+export function getChecklistItemUpdateKey(
+  taskId: string,
+  checklistId: string
+): string {
+  return `${encodeURIComponent(taskId)}:${encodeURIComponent(checklistId)}`;
+}
+
+/**
+ * Returns a shallow copy of a TaskItem with only the targeted checklist item's completion status updated,
+ * leaving all other checklist items and task fields untouched.
+ */
+export function setChecklistItemCompleted(
+  task: TaskItem,
+  checklistId: string,
+  completed: boolean,
+  itemPatch?: TaskChecklistItem
+): TaskItem {
+  const targetId = readId(checklistId);
+  if (!targetId || !Array.isArray(task.checklist)) {
+    return task;
+  }
+
+  let changed = false;
+  const nextChecklist = task.checklist.map((entry) => {
+    if (!isRecord(entry)) {
+      return entry;
+    }
+
+    if (getChecklistItemIdentifier(entry) !== targetId) {
+      return entry;
+    }
+
+    changed = true;
+    const resolvedTitle = itemPatch
+      ? readFirstString(itemPatch.title, itemPatch.text, itemPatch.label)
+      : undefined;
+
+    return {
+      ...entry,
+      ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
+      isCompleted: completed,
+      ...(entry.completed !== undefined ? { completed } : {}),
+      ...(entry.done !== undefined ? { done: completed } : {}),
+    };
+  });
+
+  if (!changed) {
+    return task;
+  }
+
+  return {
+    ...task,
+    checklist: nextChecklist,
+  };
+}
+
+/**
+ * Merges a server-confirmed checklist item status update onto an existing TaskItem
+ * while maintaining consistency with the backend response and leaving unrelated items untouched.
+ */
+export function applyChecklistStatusUpdate(
+  task: TaskItem,
+  updated: UpdatedChecklistStatus,
+  fallbackChecklistId?: string
+): TaskItem {
+  const targetChecklistId =
+    readId(updated.checklistId) ?? readId(fallbackChecklistId);
+
+  let nextTask =
+    updated.checklist !== undefined
+      ? {
+          ...task,
+          checklist: updated.checklist,
+        }
+      : targetChecklistId
+        ? setChecklistItemCompleted(
+            task,
+            targetChecklistId,
+            updated.isCompleted,
+            updated.checklistItem
+          )
+        : task;
+
+  if (updated.taskCompleted !== undefined) {
+    nextTask = setTaskCompleted(nextTask, updated.taskCompleted);
+  }
+
+  if (updated.status !== undefined || updated.updatedAt !== undefined) {
+    nextTask = {
+      ...nextTask,
+      ...(updated.status !== undefined ? { status: updated.status } : {}),
+      ...(updated.updatedAt !== undefined ? { updatedAt: updated.updatedAt } : {}),
+    };
+  }
+
+  return nextTask;
 }
 
 /**
@@ -177,6 +405,31 @@ export function applyTaskStatusUpdate(
     ...(updated.id ? { id: updated.id } : {}),
     ...(updated.title !== undefined ? { title: updated.title } : {}),
     ...(updated.description !== undefined ? { description: updated.description } : {}),
+    ...(updated.priority !== undefined ? { priority: updated.priority } : {}),
+    ...(updated.project !== undefined ? { project: updated.project } : {}),
+    ...(updated.dueLabel !== undefined ? { dueLabel: updated.dueLabel } : {}),
+    ...(updated.status !== undefined ? { status: updated.status } : {}),
+    ...(updated.createdAt !== undefined ? { createdAt: updated.createdAt } : {}),
+    ...(updated.updatedAt !== undefined ? { updatedAt: updated.updatedAt } : {}),
+  };
+}
+
+/**
+ * Merges a server-confirmed full task update onto an existing TaskItem,
+ * replacing title, description, and checklist while preserving unrelated metadata unless returned by the server.
+ */
+export function applyTaskUpdate(task: TaskItem, updated: UpdatedTask): TaskItem {
+  const base =
+    updated.completed !== undefined
+      ? setTaskCompleted(task, updated.completed)
+      : { ...task };
+
+  return {
+    ...base,
+    ...(updated.id ? { id: updated.id } : {}),
+    title: updated.title,
+    description: updated.description,
+    checklist: updated.checklist,
     ...(updated.priority !== undefined ? { priority: updated.priority } : {}),
     ...(updated.project !== undefined ? { project: updated.project } : {}),
     ...(updated.dueLabel !== undefined ? { dueLabel: updated.dueLabel } : {}),
@@ -447,19 +700,21 @@ function extractTaskMutationEnvelope(
   };
 }
 
-/**
- * Normalizes a backend task creation response into the created task data and optional API message.
- */
-export function parseCreateTaskResponse(
-  raw: unknown,
-  fallback?: CreateTaskFallbackInput
-): CreateTaskResult {
-  const { source, message, hasExplicitConfirmation } = extractTaskMutationEnvelope(
-    raw,
-    'Failed to create task.'
-  );
-
-  const id = readFirstId(source.id, source._id);
+function extractFullTaskFields(
+  source: UnknownRecord,
+  hasExplicitConfirmation: boolean,
+  fallback?: CreateTaskFallbackInput & { id?: string }
+): {
+  id?: string;
+  title: string;
+  description: string;
+  checklist: TaskChecklistEntry[];
+  completed?: boolean;
+  status?: string;
+  createdAt?: string;
+  updatedAt?: string;
+} {
+  const id = readFirstId(source.id, source._id) ?? readId(fallback?.id);
   const title =
     readFirstString(source.title, source.name) ??
     (hasExplicitConfirmation ? readString(fallback?.title) : undefined);
@@ -483,21 +738,90 @@ export function parseCreateTaskResponse(
 
   const completed = readTaskCompleted(source);
   const status = readString(source.status);
-  const priority = readString(source.priority);
   const createdAt = readString(source.createdAt);
   const updatedAt = readString(source.updatedAt);
 
   return {
+    ...(id ? { id } : {}),
+    title,
+    description,
+    checklist,
+    ...(completed !== undefined ? { completed } : {}),
+    ...(status ? { status } : {}),
+    ...(createdAt ? { createdAt } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+  };
+}
+
+/**
+ * Normalizes a backend task creation response into the created task data and optional API message.
+ */
+export function parseCreateTaskResponse(
+  raw: unknown,
+  fallback?: CreateTaskFallbackInput
+): CreateTaskResult {
+  const { source, message, hasExplicitConfirmation } = extractTaskMutationEnvelope(
+    raw,
+    'Failed to create task.'
+  );
+
+  const fields = extractFullTaskFields(source, hasExplicitConfirmation, fallback);
+  const priority = readString(source.priority);
+
+  return {
     task: {
-      ...(id ? { id } : {}),
-      title,
-      description,
-      checklist,
-      ...(completed !== undefined ? { completed } : {}),
-      ...(status ? { status } : {}),
+      ...fields,
       ...(priority ? { priority } : {}),
-      ...(createdAt ? { createdAt } : {}),
-      ...(updatedAt ? { updatedAt } : {}),
+    },
+    ...(message ? { message } : {}),
+  };
+}
+
+/**
+ * Normalizes a backend task update response into the authoritative task data and optional API message.
+ */
+export function parseUpdateTaskResponse(
+  raw: unknown,
+  fallback?: UpdateTaskFallbackInput
+): UpdateTaskResult {
+  const resolvedFallbackId = readId(fallback?.id);
+  const resolvedFallbackTitle = readString(fallback?.title);
+  const resolvedFallbackDescription =
+    typeof fallback?.description === 'string' ? fallback.description : '';
+  const resolvedFallbackChecklist = Array.isArray(fallback?.checklist)
+    ? normalizeChecklist(fallback.checklist)
+    : [];
+
+  if (isEmptyResponseBody(raw)) {
+    if (resolvedFallbackId && resolvedFallbackTitle) {
+      return {
+        task: {
+          id: resolvedFallbackId,
+          title: resolvedFallbackTitle,
+          description: resolvedFallbackDescription,
+          checklist: resolvedFallbackChecklist,
+        },
+      };
+    }
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  const { source, message, hasExplicitConfirmation } = extractTaskMutationEnvelope(
+    raw,
+    'Failed to update task.'
+  );
+
+  const fields = extractFullTaskFields(source, hasExplicitConfirmation, fallback);
+  const priority = readTaskPriority(source.priority);
+  const project = readString(source.project);
+  const dueLabel = readString(source.dueLabel);
+
+  return {
+    task: {
+      ...fields,
+      ...(priority !== undefined ? { priority } : {}),
+      ...(project !== undefined ? { project } : {}),
+      ...(dueLabel !== undefined ? { dueLabel } : {}),
     },
     ...(message ? { message } : {}),
   };
@@ -513,11 +837,7 @@ export function parseUpdateTaskStatusResponse(
 ): UpdateTaskStatusResult {
   const resolvedFallbackId = readId(fallbackId);
 
-  if (
-    raw === undefined ||
-    raw === null ||
-    (typeof raw === 'string' && raw.trim() === '')
-  ) {
+  if (isEmptyResponseBody(raw)) {
     if (typeof fallbackIsCompleted === 'boolean') {
       return {
         task: {
@@ -580,6 +900,192 @@ export function parseUpdateTaskStatusResponse(
 }
 
 /**
+ * Normalizes a backend checklist status update response into the authoritative completion state,
+ * optional updated item or task checklist array, and optional API message.
+ */
+export function parseUpdateChecklistStatusResponse(
+  raw: unknown,
+  fallbackTaskId?: string,
+  fallbackChecklistId?: string,
+  fallbackIsCompleted?: boolean
+): UpdateChecklistStatusResult {
+  const resolvedTaskId = readId(fallbackTaskId);
+  const resolvedChecklistId = readId(fallbackChecklistId);
+
+  if (isEmptyResponseBody(raw)) {
+    if (typeof fallbackIsCompleted === 'boolean') {
+      return {
+        checklistStatus: {
+          ...(resolvedTaskId ? { taskId: resolvedTaskId } : {}),
+          ...(resolvedChecklistId ? { checklistId: resolvedChecklistId } : {}),
+          isCompleted: fallbackIsCompleted,
+        },
+      };
+    }
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  if (!isRecord(raw)) {
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  if (raw.success === false) {
+    const serverMessage = readFirstString(raw.message, raw.error);
+    if (serverMessage) {
+      throw new TaskServerMessageError(serverMessage);
+    }
+    throw new Error('Failed to update checklist item status.');
+  }
+
+  const dataRecord = isRecord(raw.data) ? raw.data : undefined;
+  const explicitTask = isRecord(raw.task)
+    ? raw.task
+    : dataRecord && isRecord(dataRecord.task)
+      ? dataRecord.task
+      : undefined;
+  const explicitItem = isRecord(raw.checklistItem)
+    ? raw.checklistItem
+    : isRecord(raw.item)
+      ? raw.item
+      : dataRecord && isRecord(dataRecord.checklistItem)
+        ? dataRecord.checklistItem
+        : dataRecord && isRecord(dataRecord.item)
+          ? dataRecord.item
+          : undefined;
+
+  const dataRecordId = dataRecord
+    ? readFirstId(dataRecord.id, dataRecord._id)
+    : undefined;
+  const taskSource =
+    explicitTask ??
+    (dataRecord && Array.isArray(dataRecord.checklist)
+      ? dataRecord
+      : Array.isArray(raw.checklist)
+        ? raw
+        : dataRecord &&
+            (dataRecord.description !== undefined ||
+              dataRecord.priority !== undefined ||
+              dataRecord.dueLabel !== undefined ||
+              dataRecord.project !== undefined ||
+              (dataRecordId !== undefined &&
+                dataRecordId === resolvedTaskId &&
+                resolvedTaskId !== resolvedChecklistId))
+          ? dataRecord
+          : undefined);
+
+  const itemSource =
+    explicitItem ??
+    (!taskSource && dataRecord && !Array.isArray(dataRecord.checklist)
+      ? dataRecord
+      : !taskSource && !dataRecord
+        ? raw
+        : undefined);
+
+  const message = readFirstString(
+    raw.message,
+    dataRecord?.message,
+    explicitTask?.message,
+    explicitItem?.message
+  );
+  const hasExplicitConfirmation = raw.success === true || Boolean(message);
+
+  const checklist =
+    taskSource && Array.isArray(taskSource.checklist)
+      ? normalizeChecklist(taskSource.checklist)
+      : Array.isArray(raw.data)
+        ? normalizeChecklist(raw.data)
+        : undefined;
+
+  const matchedChecklistItem =
+    checklist && resolvedChecklistId
+      ? checklist.find(
+          (entry) =>
+            isRecord(entry) &&
+            getChecklistItemIdentifier(entry) === resolvedChecklistId
+        )
+      : undefined;
+
+  const rawItemSource =
+    explicitItem ??
+    (matchedChecklistItem && isRecord(matchedChecklistItem)
+      ? matchedChecklistItem
+      : itemSource &&
+          (itemSource !== raw ||
+            readFirstId(itemSource.id, itemSource._id) !== undefined ||
+            readFirstString(itemSource.title, itemSource.text, itemSource.label) !==
+              undefined)
+        ? itemSource
+        : undefined);
+
+  let checklistItem: TaskChecklistItem | undefined;
+  if (rawItemSource && isRecord(rawItemSource)) {
+    const itemId = readFirstId(rawItemSource.id, rawItemSource._id);
+    const itemTitle = readFirstString(
+      rawItemSource.title,
+      rawItemSource.text,
+      rawItemSource.label
+    );
+    const itemCompleted = readChecklistCompletedValue(rawItemSource);
+    if (
+      itemId !== undefined ||
+      itemTitle !== undefined ||
+      itemCompleted !== undefined
+    ) {
+      checklistItem = {
+        ...(itemId !== undefined ? { id: itemId } : {}),
+        ...(itemTitle !== undefined ? { title: itemTitle } : {}),
+        ...(itemCompleted !== undefined ? { isCompleted: itemCompleted } : {}),
+      };
+    }
+  }
+
+  const serverCompleted =
+    (matchedChecklistItem && isRecord(matchedChecklistItem)
+      ? readChecklistCompletedValue(matchedChecklistItem)
+      : undefined) ??
+    (itemSource ? readChecklistCompletedValue(itemSource) : undefined) ??
+    (!taskSource ? readChecklistCompletedValue(raw) : undefined);
+
+  const isCompleted =
+    serverCompleted !== undefined
+      ? serverCompleted
+      : hasExplicitConfirmation && typeof fallbackIsCompleted === 'boolean'
+        ? fallbackIsCompleted
+        : undefined;
+
+  if (isCompleted === undefined) {
+    throw new Error('Invalid task response returned by the server.');
+  }
+
+  const taskId =
+    (taskSource ? readFirstId(taskSource.id, taskSource._id) : undefined) ??
+    resolvedTaskId;
+  const checklistId =
+    (matchedChecklistItem
+      ? getChecklistItemIdentifier(matchedChecklistItem)
+      : undefined) ??
+    (itemSource ? readFirstId(itemSource.id, itemSource._id) : undefined) ??
+    resolvedChecklistId;
+  const taskCompleted = taskSource ? readTaskCompleted(taskSource) : undefined;
+  const status = taskSource ? readString(taskSource.status) : undefined;
+  const updatedAt = taskSource ? readString(taskSource.updatedAt) : undefined;
+
+  return {
+    checklistStatus: {
+      ...(taskId ? { taskId } : {}),
+      ...(checklistId ? { checklistId } : {}),
+      isCompleted,
+      ...(checklistItem !== undefined ? { checklistItem } : {}),
+      ...(checklist !== undefined ? { checklist } : {}),
+      ...(taskCompleted !== undefined ? { taskCompleted } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    },
+    ...(message ? { message } : {}),
+  };
+}
+
+/**
  * Normalizes a backend task deletion response, supporting 204 empty bodies and JSON confirmation payloads.
  */
 export function parseDeleteTaskResponse(
@@ -588,11 +1094,7 @@ export function parseDeleteTaskResponse(
 ): DeleteTaskResult {
   const resolvedFallbackId = readId(fallbackId);
 
-  if (
-    raw === undefined ||
-    raw === null ||
-    (typeof raw === 'string' && raw.trim() === '')
-  ) {
+  if (isEmptyResponseBody(raw)) {
     return resolvedFallbackId ? { deletedId: resolvedFallbackId } : {};
   }
 
@@ -777,6 +1279,74 @@ export async function createTask(
 }
 
 /**
+ * Updates an existing task's title, description, and checklist via PUT /api/task/updateTask/:id
+ * with authenticated browser cookies included automatically.
+ */
+export async function updateTask(
+  id: string,
+  payload: UpdateTaskPayload,
+  signal?: AbortSignal
+): Promise<UpdateTaskResult> {
+  const taskId = readId(id);
+  if (!taskId) {
+    throw new Error('Task identifier is required.');
+  }
+
+  const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
+  const description =
+    typeof payload?.description === 'string' ? payload.description.trim() : '';
+  const checklist = normalizeChecklistForUpdate(payload?.checklist);
+
+  try {
+    const response = await apiClient.put<unknown>(
+      `/task/updateTask/${encodeURIComponent(taskId)}`,
+      {
+        title,
+        description,
+        checklist,
+      },
+      {
+        withCredentials: true,
+        skipNotFoundInterceptor: true,
+        ...(signal ? { signal } : {}),
+      }
+    );
+
+    return parseUpdateTaskResponse(response.data, {
+      id: taskId,
+      title,
+      description,
+      checklist,
+    });
+  } catch (error: unknown) {
+    throw normalizeTaskRequestError(error, 'Failed to update task.');
+  }
+}
+
+async function putCompletionStatus(
+  url: string,
+  isCompleted: boolean,
+  defaultErrorMessage: string,
+  signal?: AbortSignal
+): Promise<unknown> {
+  try {
+    const response = await apiClient.put<unknown>(
+      url,
+      { isCompleted },
+      {
+        withCredentials: true,
+        skipNotFoundInterceptor: true,
+        ...(signal ? { signal } : {}),
+      }
+    );
+
+    return response.data;
+  } catch (error: unknown) {
+    throw normalizeTaskRequestError(error, defaultErrorMessage);
+  }
+}
+
+/**
  * Updates a task's completion status via PUT /api/task/:id sending only { isCompleted }.
  */
 export async function updateTaskStatus(
@@ -794,22 +1364,54 @@ export async function updateTaskStatus(
   }
 
   const isCompleted = payload.isCompleted;
+  const raw = await putCompletionStatus(
+    `/task/${encodeURIComponent(taskId)}`,
+    isCompleted,
+    'Failed to update task status.',
+    signal
+  );
 
-  try {
-    const response = await apiClient.put<unknown>(
-      `/task/${encodeURIComponent(taskId)}`,
-      { isCompleted },
-      {
-        withCredentials: true,
-        skipNotFoundInterceptor: true,
-        ...(signal ? { signal } : {}),
-      }
-    );
+  return parseUpdateTaskStatusResponse(raw, taskId, isCompleted);
+}
 
-    return parseUpdateTaskStatusResponse(response.data, taskId, isCompleted);
-  } catch (error: unknown) {
-    throw normalizeTaskRequestError(error, 'Failed to update task status.');
+/**
+ * Updates an individual checklist item's completion status via
+ * PUT /api/task/:id/checklist-status/:checklistID sending { isCompleted }.
+ */
+export async function updateChecklistItemStatus(
+  id: string,
+  checklistId: string,
+  payload: UpdateChecklistStatusPayload,
+  signal?: AbortSignal
+): Promise<UpdateChecklistStatusResult> {
+  const taskId = readId(id);
+  if (!taskId) {
+    throw new Error('Task identifier is required.');
   }
+
+  const resolvedChecklistId = readId(checklistId);
+  if (!resolvedChecklistId) {
+    throw new Error('Checklist item identifier is required.');
+  }
+
+  if (typeof payload?.isCompleted !== 'boolean') {
+    throw new Error('Checklist completion status must be a boolean.');
+  }
+
+  const isCompleted = payload.isCompleted;
+  const raw = await putCompletionStatus(
+    `/task/${encodeURIComponent(taskId)}/checklist-status/${encodeURIComponent(resolvedChecklistId)}`,
+    isCompleted,
+    'Failed to update checklist item status.',
+    signal
+  );
+
+  return parseUpdateChecklistStatusResponse(
+    raw,
+    taskId,
+    resolvedChecklistId,
+    isCompleted
+  );
 }
 
 /**

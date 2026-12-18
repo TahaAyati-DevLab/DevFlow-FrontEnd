@@ -466,10 +466,10 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       idleHtml,
       /class="df-task-title df-task-title--done"[^>]*><bdi>Task Two<\/bdi>/
     );
-    // Checklist item on completed Task Two remains pending (no --done class on checklist item/bullet)
+    // Checklist item on completed Task Two remains pending (checkbox unchecked, no --checked or --done class)
     assert.match(
       idleHtml,
-      /class="df-task-checklist-preview-item"[^>]*><span class="df-task-checklist-bullet"[^>]*><\/span><span><bdi>Subtask stays pending<\/bdi>/
+      /class="df-task-checklist-preview-item"><button[^>]*role="checkbox" aria-checked="false" aria-busy="false" class="df-task-checkbox df-task-checklist-checkbox"[^>]*aria-label="Mark checklist item &quot;Subtask stays pending&quot; as completed"><\/button><label[^>]*><bdi>Subtask stays pending<\/bdi><\/label>/
     );
     assert.match(idleHtml, /0\/2|1\/2/);
     assert.match(idleHtml, /0\/1/);
@@ -560,7 +560,7 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     );
   });
 
-  it('renders Edit and Delete actions on main Tasks only, populates EditTaskModal with preserved read-only checklist, renders DeleteTaskModal confirmation, and wires DashboardPage UI', async () => {
+  it('renders Edit and Delete actions on main Tasks only, populates EditTaskModal with editable checklist, renders DeleteTaskModal confirmation, and wires DashboardPage UI', async () => {
     const { UpcomingTasksCard } = upcomingTasksCardModule;
     const { EditTaskModal } = editTaskModalModule;
     const { DeleteTaskModal } = deleteTaskModalModule;
@@ -700,22 +700,30 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.match(openEditHtml, />Edit Task</);
     assert.match(openEditHtml, /name="title"[^>]*value="Finalize API docs"|value="Finalize API docs"[^>]*name="title"/);
     assert.match(openEditHtml, /<textarea[^>]*name="description"[^>]*>Document endpoint payloads<\/textarea>/);
-    assert.match(openEditHtml, /df-task-checklist--readonly/);
-    assert.match(openEditHtml, /Draft request schema/);
-    assert.match(openEditHtml, /Review examples/);
+    assert.match(openEditHtml, /name="checklistItem"/);
+    assert.match(openEditHtml, /df-task-checklist-add-btn/);
+    assert.match(openEditHtml, /df-task-modal-checklist/);
+    assert.match(openEditHtml, /value="Draft request schema"/);
+    assert.match(openEditHtml, /value="Review examples"/);
+    assert.match(
+      openEditHtml,
+      /aria-checked="false"[^>]*aria-label="Toggle checklist item: Draft request schema"/
+    );
+    assert.match(
+      openEditHtml,
+      /aria-checked="true"[^>]*class="df-task-checkbox df-task-checkbox--checked"[^>]*aria-label="Toggle checklist item: Review examples"/
+    );
+    assert.match(
+      openEditHtml,
+      /class="df-task-modal-checklist-item-input df-task-modal-checklist-item-input--done"[^>]*value="Review examples"/
+    );
+    assert.match(openEditHtml, /aria-label="Remove checklist item: Draft request schema"/);
+    assert.match(openEditHtml, /aria-label="Remove checklist item: Review examples"/);
     assert.match(openEditHtml, /1\/2/);
-    assert.match(openEditHtml, /Existing checklist items are preserved unchanged\./);
     assert.match(openEditHtml, />Save Changes</);
     assert.match(openEditHtml, />Cancel</);
-    // EditTaskModal must NOT allow adding, editing, toggling, or deleting checklist items
-    assert.equal(/name="checklistItem"/.test(openEditHtml), false);
-    assert.equal(/df-task-checklist-add-btn/.test(openEditHtml), false);
-    assert.equal(/df-task-modal-checklist-remove/.test(openEditHtml), false);
-    assert.equal(/df-task-modal-checklist-item-input/.test(openEditHtml), false);
-    assert.equal(/role="checkbox"/.test(openEditHtml), false);
-    assert.equal((openEditHtml.match(/<input\b/g) ?? []).length, 1);
 
-    // EditTaskModal with no checklist omits checklist preview section
+    // EditTaskModal with no checklist still shows editable checklist controls to add items
     const noChecklistEditHtml = renderToStaticMarkup(
       React.createElement(EditTaskModal, {
         task: { id: 't_empty', title: 'Simple task', description: '' },
@@ -723,7 +731,35 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
         onSubmit: async () => {},
       })
     );
-    assert.equal(/df-task-checklist--readonly/.test(noChecklistEditHtml), false);
+    assert.match(noChecklistEditHtml, /name="checklistItem"/);
+    assert.match(noChecklistEditHtml, /df-task-checklist-add-btn/);
+    assert.match(noChecklistEditHtml, /No checklist items added yet\./);
+    assert.match(noChecklistEditHtml, />0<\/span>/);
+
+    // Persian localization check for EditTaskModal with checklist
+    const faEditHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(EditTaskModal, {
+          task: sampleTasks[0],
+          onClose: () => {},
+          onSubmit: async () => {},
+        })
+      )
+    );
+    assert.match(faEditHtml, />ویرایش کار</);
+    assert.match(faEditHtml, /۱ از ۲/);
+    assert.match(faEditHtml, />ذخیره تغییرات</);
 
     // DeleteTaskModal closed & open states
     const closedDeleteHtml = renderToStaticMarkup(
@@ -755,6 +791,10 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.ok(TRANSLATIONS.fa.editTaskModal.submit);
     assert.ok(TRANSLATIONS.en.deleteTaskModal.confirm);
     assert.ok(TRANSLATIONS.fa.deleteTaskModal.confirm);
+    assert.ok(TRANSLATIONS.en.states.taskUpdatedPrefix);
+    assert.ok(TRANSLATIONS.en.states.taskUpdatedSuffix);
+    assert.ok(TRANSLATIONS.fa.states.taskUpdatedPrefix);
+    assert.ok(TRANSLATIONS.fa.states.taskUpdatedSuffix);
     assert.ok(TRANSLATIONS.en.states.taskDeletedPrefix);
     assert.ok(TRANSLATIONS.en.states.taskDeletedSuffix);
     assert.ok(TRANSLATIONS.fa.states.taskDeletedPrefix);
@@ -764,15 +804,23 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.ok(TRANSLATIONS.en.states.taskDeleteUnavailable);
     assert.ok(TRANSLATIONS.fa.states.taskDeleteUnavailable);
 
-    // DashboardPage wiring checks for task edit (UI-only) & task delete (API-wired)
+    // DashboardPage wiring checks for task edit (API-wired) & task delete (API-wired)
     const dashboardPageSource = await fs.readFile(
       path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
       'utf8'
     );
     assert.match(dashboardPageSource, /EditTaskModal/);
     assert.match(dashboardPageSource, /DeleteTaskModal/);
+    assert.match(dashboardPageSource, /updateTask/);
+    assert.match(dashboardPageSource, /applyTaskUpdate/);
+    assert.match(dashboardPageSource, /setEditingTaskId/);
+    assert.match(dashboardPageSource, /updateTaskAbortRef/);
     assert.match(dashboardPageSource, /handleRequestEditTask/);
+    assert.match(dashboardPageSource, /handleUpdateTask/);
     assert.match(dashboardPageSource, /handleRequestDeleteTask/);
+    assert.match(dashboardPageSource, /taskUpdatedPrefix/);
+    assert.match(dashboardPageSource, /taskUpdatedSuffix/);
+    assert.equal(/taskEditUnavailable/.test(dashboardPageSource), false);
     assert.equal(
       (dashboardPageSource.match(/onRequestEdit=\{handleRequestEditTask\}/g) ?? []).length,
       2,
@@ -788,11 +836,8 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       path.join(frontendRoot, 'src/services/taskService.ts'),
       'utf8'
     );
-    assert.equal(
-      /\bupdateTask\b/.test(taskServiceSource),
-      false,
-      'Backend task edit API request must not be added yet'
-    );
+    assert.match(taskServiceSource, /export async function updateTask\b/);
+    assert.match(taskServiceSource, /export function applyTaskUpdate\b/);
     assert.match(taskServiceSource, /export async function deleteTask\b/);
     assert.match(taskServiceSource, /export function removeTaskFromList\b/);
 
@@ -815,7 +860,115 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
     assert.match(dashboardCss, /\.df-task-actions/);
     assert.match(dashboardCss, /\.df-task-edit-btn/);
     assert.match(dashboardCss, /\.df-task-delete-btn/);
-    assert.match(dashboardCss, /\.df-task-checklist--readonly/);
+    assert.match(dashboardCss, /\.df-task-modal-checklist-row/);
+  });
+
+  it('manages editable checklist draft state cleanly across edit, add, delete, toggle, cancel, and save without cross-item interference', () => {
+    const {
+      addDraftChecklistItem,
+      createDraftChecklistItems,
+      removeDraftChecklistItem,
+      serializeDraftChecklist,
+      toggleDraftChecklistItem,
+      updateDraftChecklistItemTitle,
+    } = taskDisplayModule;
+    const { applyTaskUpdate } = taskServiceModule;
+
+    const originalTask = {
+      id: 'task_edit_1',
+      title: 'Original title',
+      description: 'Original description',
+      checklist: [
+        { _id: 'chk_a', title: 'Keep completed', isCompleted: true },
+        { _id: 'chk_b', title: 'Will be edited', isCompleted: false },
+        { _id: 'chk_c', title: 'Will be deleted', isCompleted: true },
+      ],
+      completed: false,
+      priority: 'high',
+      project: 'DevFlow Core',
+    };
+
+    // 1. Populate draft checklist preserving initial completion statuses
+    let draft = createDraftChecklistItems(originalTask.checklist);
+    assert.deepEqual(draft, [
+      { id: 'init_chk_0', title: 'Keep completed', isCompleted: true },
+      { id: 'init_chk_1', title: 'Will be edited', isCompleted: false },
+      { id: 'init_chk_2', title: 'Will be deleted', isCompleted: true },
+    ]);
+
+    // 2. Edit item 1 title -> preserves its isCompleted (false) and leaves items 0 and 2 untouched
+    draft = updateDraftChecklistItemTitle(draft, 'init_chk_1', 'Edited item title');
+    assert.deepEqual(draft, [
+      { id: 'init_chk_0', title: 'Keep completed', isCompleted: true },
+      { id: 'init_chk_1', title: 'Edited item title', isCompleted: false },
+      { id: 'init_chk_2', title: 'Will be deleted', isCompleted: true },
+    ]);
+
+    // 3. Edit item 0 title -> preserves its isCompleted (true)
+    draft = updateDraftChecklistItemTitle(draft, 'init_chk_0', '  Keep completed edited  ');
+    assert.equal(draft[0].isCompleted, true);
+
+    // 4. Toggle completion status on item 1 -> flips only item 1
+    draft = toggleDraftChecklistItem(draft, 'init_chk_1');
+    assert.deepEqual(draft, [
+      { id: 'init_chk_0', title: '  Keep completed edited  ', isCompleted: true },
+      { id: 'init_chk_1', title: 'Edited item title', isCompleted: true },
+      { id: 'init_chk_2', title: 'Will be deleted', isCompleted: true },
+    ]);
+
+    // 5. Delete item 2 -> removes only item 2
+    draft = removeDraftChecklistItem(draft, 'init_chk_2');
+    assert.deepEqual(draft, [
+      { id: 'init_chk_0', title: '  Keep completed edited  ', isCompleted: true },
+      { id: 'init_chk_1', title: 'Edited item title', isCompleted: true },
+    ]);
+
+    // 6. Add new item -> rejects empty/whitespace, adds non-empty as incomplete
+    const beforeEmptyAdd = draft;
+    draft = addDraftChecklistItem(draft, '   ', 'chk_empty');
+    assert.deepEqual(draft, beforeEmptyAdd);
+    draft = addDraftChecklistItem(draft, '  New checklist item  ', 'chk_1');
+    assert.deepEqual(draft, [
+      { id: 'init_chk_0', title: '  Keep completed edited  ', isCompleted: true },
+      { id: 'init_chk_1', title: 'Edited item title', isCompleted: true },
+      { id: 'chk_1', title: 'New checklist item', isCompleted: false },
+    ]);
+
+    // 7. Cleared item title is filtered out on serialize (prevents empty checklist items)
+    const withCleared = updateDraftChecklistItemTitle(draft, 'init_chk_1', '   ');
+    assert.deepEqual(serializeDraftChecklist(withCleared), [
+      { title: 'Keep completed edited', isCompleted: true },
+      { title: 'New checklist item', isCompleted: false },
+    ]);
+
+    // 8. Cancel discards unsaved draft changes: originalTask & checklist were never mutated
+    assert.deepEqual(originalTask.checklist, [
+      { _id: 'chk_a', title: 'Keep completed', isCompleted: true },
+      { _id: 'chk_b', title: 'Will be edited', isCompleted: false },
+      { _id: 'chk_c', title: 'Will be deleted', isCompleted: true },
+    ]);
+
+    // 9. Saving applies confirmed update cleanly while preserving unrelated metadata
+    const serialized = serializeDraftChecklist(draft);
+    const updatedTask = applyTaskUpdate(originalTask, {
+      id: 'task_edit_1',
+      title: 'Updated task title',
+      description: 'Updated description',
+      checklist: serialized,
+    });
+    assert.deepEqual(updatedTask, {
+      id: 'task_edit_1',
+      title: 'Updated task title',
+      description: 'Updated description',
+      checklist: [
+        { title: 'Keep completed edited', isCompleted: true },
+        { title: 'Edited item title', isCompleted: true },
+        { title: 'New checklist item', isCompleted: false },
+      ],
+      completed: false,
+      priority: 'high',
+      project: 'DevFlow Core',
+    });
   });
 
   it('removes a deleted task and its checklist items immediately from UI state without affecting other tasks and wires DashboardPage deletion flow', async () => {
@@ -923,5 +1076,245 @@ describe('DevFlow Create Task UI & end-to-end flow', () => {
       2,
       'DashboardPage must pass deletingTaskId to both Overview and Tasks views'
     );
+  });
+
+  it('renders interactive checklist checkboxes with per-item loading, optimistic helpers, rollback safety, EN/FA labels, and DashboardPage wiring across all views', async () => {
+    const { UpcomingTasksCard } = upcomingTasksCardModule;
+    const { EditTaskModal } = editTaskModalModule;
+    const { PreferencesContext } = preferencesContextModule;
+    const { TRANSLATIONS } = translationsModule;
+    const {
+      normalizeDisplayChecklist,
+      setDraftChecklistItemCompleted,
+    } = taskDisplayModule;
+    const {
+      applyChecklistStatusUpdate,
+      getChecklistItemUpdateKey,
+      setChecklistItemCompleted,
+    } = taskServiceModule;
+
+    // normalizeDisplayChecklist trims IDs and falls back from empty id to _id
+    assert.deepEqual(
+      normalizeDisplayChecklist([
+        { id: '', _id: '  chk_mongo_1  ', title: 'Trimmed ID item', isCompleted: true },
+        { id: '   ', title: 'No valid ID item', isCompleted: false },
+      ]),
+      [
+        { id: 'chk_mongo_1', title: 'Trimmed ID item', isCompleted: true },
+        { id: undefined, title: 'No valid ID item', isCompleted: false },
+      ]
+    );
+
+    const sampleTasks = [
+      {
+        id: '6753abc123def45678902001',
+        title: 'Task Alpha',
+        description: 'With two checklist items',
+        checklist: [
+          { _id: 'chk_1', title: 'First checklist item', isCompleted: false },
+          { _id: 'chk_2', title: 'Second checklist item', isCompleted: true },
+        ],
+        completed: false,
+      },
+      {
+        id: '6753abc123def45678902002',
+        title: 'Task Beta',
+        description: 'Separate task checklist',
+        checklist: [
+          { _id: 'chk_3', title: 'Third checklist item', isCompleted: false },
+        ],
+        completed: false,
+      },
+    ];
+
+    // Interactive checklist checkboxes render in UpcomingTasksCard
+    const interactiveHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onToggleTask: () => {},
+        onToggleChecklistItem: () => {},
+      })
+    );
+    assert.match(
+      interactiveHtml,
+      /aria-checked="false" aria-busy="false" class="df-task-checkbox df-task-checklist-checkbox" aria-label="Mark checklist item &quot;First checklist item&quot; as completed"/
+    );
+    assert.match(
+      interactiveHtml,
+      /aria-checked="true" aria-busy="false" class="df-task-checkbox df-task-checklist-checkbox df-task-checkbox--checked" aria-label="Mark checklist item &quot;Second checklist item&quot; as pending"/
+    );
+    assert.match(
+      interactiveHtml,
+      /class="df-task-checklist-preview-item df-task-checklist-preview-item--done"[^>]*><button[^>]*aria-label="Mark checklist item &quot;Second checklist item&quot; as pending"/
+    );
+
+    // Per-item loading state: toggling chk_1 disables and spins ONLY chk_1; chk_2 and chk_3 remain interactive
+    const loadingChecklistHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: sampleTasks,
+        onToggleTask: () => {},
+        onToggleChecklistItem: () => {},
+        updatingChecklistItemKeys: new Set([
+          getChecklistItemUpdateKey('6753abc123def45678902001', 'chk_1'),
+        ]),
+      })
+    );
+    assert.match(
+      loadingChecklistHtml,
+      /aria-busy="true" class="df-task-checkbox df-task-checklist-checkbox df-task-checkbox--loading" disabled="" aria-label="Mark checklist item &quot;First checklist item&quot; as completed"><svg[^>]*df-task-checkbox-spinner/
+    );
+    assert.equal(
+      /aria-label="Mark checklist item &quot;Second checklist item&quot; as pending"[^>]*disabled=""|disabled=""[^>]*aria-label="Mark checklist item &quot;Second checklist item&quot; as pending"/.test(
+        loadingChecklistHtml
+      ),
+      false
+    );
+    assert.equal(
+      /aria-label="Mark checklist item &quot;Third checklist item&quot; as completed"[^>]*disabled=""|disabled=""[^>]*aria-label="Mark checklist item &quot;Third checklist item&quot; as completed"/.test(
+        loadingChecklistHtml
+      ),
+      false
+    );
+
+    // Missing checklist ID disables only that item's checkbox
+    const missingItemIdHtml = renderToStaticMarkup(
+      React.createElement(UpcomingTasksCard, {
+        tasks: [
+          {
+            id: 'task_has_id',
+            title: 'Mixed checklist IDs',
+            checklist: [
+              { title: 'String-like item without ID', isCompleted: false },
+              { _id: 'chk_valid', title: 'Item with ID', isCompleted: false },
+            ],
+            completed: false,
+          },
+        ],
+        onToggleChecklistItem: () => {},
+      })
+    );
+    assert.match(
+      missingItemIdHtml,
+      /disabled="" aria-label="Mark checklist item &quot;String-like item without ID&quot; as completed"/
+    );
+    assert.equal(
+      /disabled=""[^>]*aria-label="Mark checklist item &quot;Item with ID&quot; as completed"/.test(
+        missingItemIdHtml
+      ),
+      false
+    );
+
+    // Persian localization for checklist checkboxes and error messages
+    const faHtml = renderToStaticMarkup(
+      React.createElement(
+        PreferencesContext.Provider,
+        {
+          value: {
+            theme: 'dark',
+            setTheme: () => {},
+            language: 'fa',
+            setLanguage: () => {},
+            isRtl: true,
+            t: TRANSLATIONS.fa,
+          },
+        },
+        React.createElement(UpcomingTasksCard, {
+          tasks: sampleTasks,
+          onToggleChecklistItem: () => {},
+        })
+      )
+    );
+    assert.match(faHtml, /علامت‌گذاری مورد چک‌لیست «First checklist item» به عنوان تکمیل‌شده/);
+    assert.match(faHtml, /علامت‌گذاری مورد چک‌لیست «Second checklist item» به عنوان در انتظار/);
+    assert.ok(TRANSLATIONS.en.tasksCard.checklistUpdateErrorFallback);
+    assert.ok(TRANSLATIONS.fa.tasksCard.checklistUpdateErrorFallback);
+    assert.ok(TRANSLATIONS.en.tasksCard.checklistNotFoundError);
+    assert.ok(TRANSLATIONS.fa.tasksCard.checklistNotFoundError);
+
+    // Optimistic update + backend reconciliation + failure rollback leave sibling items untouched
+    const optimisticTask = setChecklistItemCompleted(sampleTasks[0], 'chk_1', true);
+    assert.equal(optimisticTask.checklist[0].isCompleted, true);
+    assert.strictEqual(optimisticTask.checklist[1], sampleTasks[0].checklist[1]);
+
+    const reconciledTask = applyChecklistStatusUpdate(
+      optimisticTask,
+      {
+        taskId: '6753abc123def45678902001',
+        checklistId: 'chk_1',
+        isCompleted: true,
+        updatedAt: '2026-12-18T15:00:00.000Z',
+      },
+      'chk_1'
+    );
+    assert.equal(reconciledTask.checklist[0].isCompleted, true);
+    assert.equal(reconciledTask.updatedAt, '2026-12-18T15:00:00.000Z');
+    assert.strictEqual(reconciledTask.checklist[1], sampleTasks[0].checklist[1]);
+
+    const revertedTask = setChecklistItemCompleted(optimisticTask, 'chk_1', false);
+    assert.equal(revertedTask.checklist[0].isCompleted, false);
+    assert.strictEqual(revertedTask.checklist[1], sampleTasks[0].checklist[1]);
+
+    // Draft checklist helper sets a single item without affecting siblings
+    const draftItems = [
+      { id: 'init_chk_0', title: 'Draft 1', isCompleted: false },
+      { id: 'init_chk_1', title: 'Draft 2', isCompleted: true },
+    ];
+    const updatedDraft = setDraftChecklistItemCompleted(draftItems, 'init_chk_0', true);
+    assert.equal(updatedDraft[0].isCompleted, true);
+    assert.strictEqual(updatedDraft[1], draftItems[1]);
+
+    // EditTaskModal supports onToggleChecklistStatus cleanly
+    const editWithChecklistToggleHtml = renderToStaticMarkup(
+      React.createElement(EditTaskModal, {
+        task: sampleTasks[0],
+        onClose: () => {},
+        onSubmit: async () => {},
+        onToggleChecklistStatus: async () => ({
+          status: 'succeeded',
+          checklistStatus: { checklistId: 'chk_1', isCompleted: true },
+        }),
+      })
+    );
+    assert.match(editWithChecklistToggleHtml, /aria-label="Toggle checklist item: First checklist item"/);
+
+    // DashboardPage wiring checks across Overview, Tasks, and EditTaskModal
+    const dashboardPageSource = await fs.readFile(
+      path.join(frontendRoot, 'src/pages/dashboard/DashboardPage.tsx'),
+      'utf8'
+    );
+    assert.match(dashboardPageSource, /updateChecklistItemStatus/);
+    assert.match(dashboardPageSource, /applyChecklistStatusUpdate/);
+    assert.match(dashboardPageSource, /setChecklistItemCompleted/);
+    assert.match(dashboardPageSource, /handleToggleChecklistItem/);
+    assert.match(dashboardPageSource, /updatingChecklistItemKeys/);
+    assert.match(dashboardPageSource, /pendingChecklistStatusKeysRef/);
+    assert.match(dashboardPageSource, /checklistStatusAbortRefs/);
+    assert.match(dashboardPageSource, /checklistUpdateErrorMessages/);
+    assert.match(
+      dashboardPageSource,
+      /onToggleChecklistStatus=\{handleToggleChecklistItem\}/
+    );
+    assert.equal(
+      (dashboardPageSource.match(/onToggleChecklistItem=\{handleToggleChecklistItem\}/g) ?? [])
+        .length,
+      2,
+      'DashboardPage must pass onToggleChecklistItem to both Overview and Tasks views'
+    );
+    assert.equal(
+      (
+        dashboardPageSource.match(
+          /updatingChecklistItemKeys=\{updatingChecklistItemKeys\}/g
+        ) ?? []
+      ).length,
+      2,
+      'DashboardPage must pass updatingChecklistItemKeys to both Overview and Tasks views'
+    );
+
+    const dashboardCss = await fs.readFile(
+      path.join(frontendRoot, 'src/styles/dashboard.css'),
+      'utf8'
+    );
+    assert.match(dashboardCss, /\.df-task-checklist-checkbox/);
+    assert.match(dashboardCss, /\.df-task-checklist-item-label/);
   });
 });

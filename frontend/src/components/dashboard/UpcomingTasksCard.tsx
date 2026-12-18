@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import {
   AlertCircle,
   Check,
@@ -9,7 +9,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { usePreferences } from '../../context/preferencesContext';
-import { getTaskIdentifier, isTaskCompleted } from '../../services/taskService';
+import {
+  getChecklistItemUpdateKey,
+  getTaskIdentifier,
+  isTaskCompleted,
+} from '../../services/taskService';
 import type { TaskItem } from '../../types/dashboard';
 import { formatRatio, toLocalizedDigits } from '../../utils/formatLocale';
 import {
@@ -25,6 +29,8 @@ export interface UpcomingTasksCardProps {
   onRetry?: () => void;
   onToggleTask?: (taskId: string) => void;
   updatingTaskIds?: ReadonlySet<string> | readonly string[];
+  onToggleChecklistItem?: (taskId: string, checklistId: string) => void;
+  updatingChecklistItemKeys?: ReadonlySet<string> | readonly string[];
   onRequestEdit?: (task: TaskItem) => void;
   onRequestDelete?: (task: TaskItem) => void;
   editingTaskId?: string | null;
@@ -44,6 +50,19 @@ function isTaskIdUpdating(
   return updatingTaskIds.includes(taskId);
 }
 
+function isChecklistItemUpdating(
+  updatingChecklistItemKeys: ReadonlySet<string> | readonly string[] | undefined,
+  taskId: string | undefined,
+  checklistId: string | undefined
+): boolean {
+  if (!taskId || !checklistId || !updatingChecklistItemKeys) return false;
+  const key = getChecklistItemUpdateKey(taskId, checklistId);
+  if ('has' in updatingChecklistItemKeys) {
+    return updatingChecklistItemKeys.has(key);
+  }
+  return updatingChecklistItemKeys.includes(key);
+}
+
 export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   tasks,
   isLoading = false,
@@ -51,6 +70,8 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   onRetry,
   onToggleTask,
   updatingTaskIds,
+  onToggleChecklistItem,
+  updatingChecklistItemKeys,
   onRequestEdit,
   onRequestDelete,
   editingTaskId = null,
@@ -59,6 +80,7 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
   emptyMessage,
 }: UpcomingTasksCardProps) {
   const { language, t } = usePreferences();
+  const checklistScopeId = useId();
   const resolvedEmptyMessage = emptyMessage ?? t.tasksCard.empty;
   const isActionLocked = Boolean(editingTaskId || deletingTaskId);
 
@@ -214,28 +236,90 @@ export const UpcomingTasksCard = memo(function UpcomingTasksCard({
                         </span>
                       </div>
                       <ul className="df-task-checklist-preview">
-                        {checklistItems.map((item, itemIndex) => (
-                          <li
-                            key={item.id ?? `${taskKey}-chk-${itemIndex}`}
-                            className={`df-task-checklist-preview-item${
-                              item.isCompleted
-                                ? ' df-task-checklist-preview-item--done'
-                                : ''
-                            }`}
-                          >
-                            <span
-                              className={`df-task-checklist-bullet${
+                        {checklistItems.map((item, itemIndex) => {
+                          const checklistItemId = item.id;
+                          const isChecklistUpdating = isChecklistItemUpdating(
+                            updatingChecklistItemKeys,
+                            actualTaskId,
+                            checklistItemId
+                          );
+                          const isChecklistToggleDisabled =
+                            !onToggleChecklistItem ||
+                            !actualTaskId ||
+                            !checklistItemId ||
+                            isChecklistUpdating ||
+                            isThisDeleting;
+                          const checklistCheckboxId = `${checklistScopeId}-${index}-${itemIndex}`;
+                          const checklistCheckboxLabel = item.isCompleted
+                            ? `${t.tasksCard.markChecklistPendingPrefix}${item.title}${t.tasksCard.markChecklistPendingSuffix}`
+                            : `${t.tasksCard.markChecklistCompletedPrefix}${item.title}${t.tasksCard.markChecklistCompletedSuffix}`;
+
+                          return (
+                            <li
+                              key={item.id ?? `${taskKey}-chk-${itemIndex}`}
+                              className={`df-task-checklist-preview-item${
                                 item.isCompleted
-                                  ? ' df-task-checklist-bullet--done'
+                                  ? ' df-task-checklist-preview-item--done'
                                   : ''
                               }`}
-                              aria-hidden="true"
-                            />
-                            <span>
-                              <bdi>{item.title}</bdi>
-                            </span>
-                          </li>
-                        ))}
+                            >
+                              <button
+                                id={checklistCheckboxId}
+                                type="button"
+                                role="checkbox"
+                                aria-checked={item.isCompleted}
+                                aria-busy={isChecklistUpdating}
+                                className={`df-task-checkbox df-task-checklist-checkbox${
+                                  item.isCompleted ? ' df-task-checkbox--checked' : ''
+                                }${
+                                  isChecklistUpdating
+                                    ? ' df-task-checkbox--loading'
+                                    : ''
+                                }`}
+                                onClick={() => {
+                                  if (
+                                    !isChecklistToggleDisabled &&
+                                    actualTaskId &&
+                                    checklistItemId
+                                  ) {
+                                    onToggleChecklistItem(
+                                      actualTaskId,
+                                      checklistItemId
+                                    );
+                                  }
+                                }}
+                                disabled={isChecklistToggleDisabled}
+                                aria-label={checklistCheckboxLabel}
+                              >
+                                {isChecklistUpdating ? (
+                                  <Loader2
+                                    size={10}
+                                    className="df-state-spinner df-task-checkbox-spinner"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  item.isCompleted && (
+                                    <Check
+                                      size={10}
+                                      strokeWidth={3}
+                                      aria-hidden="true"
+                                    />
+                                  )
+                                )}
+                              </button>
+                              <label
+                                htmlFor={checklistCheckboxId}
+                                className={`df-task-checklist-item-label${
+                                  isChecklistToggleDisabled
+                                    ? ' df-task-checklist-item-label--disabled'
+                                    : ''
+                                }`}
+                              >
+                                <bdi>{item.title}</bdi>
+                              </label>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}

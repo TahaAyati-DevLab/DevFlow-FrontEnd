@@ -432,7 +432,14 @@ describe('DevFlow automatic Access Token renewal', () => {
     const { loginUser } = authServiceModule;
     const { getDashboardData } = dashboardServiceModule;
     const { getCategories } = categoryServiceModule;
-    const { createTask, deleteTask, getTasks, updateTaskStatus } = taskServiceModule;
+    const {
+      createTask,
+      deleteTask,
+      getTasks,
+      updateChecklistItemStatus,
+      updateTask,
+      updateTaskStatus,
+    } = taskServiceModule;
     const {
       mountTokenRefreshLifecycle,
       refreshAccessToken,
@@ -484,7 +491,9 @@ describe('DevFlow automatic Access Token renewal', () => {
     let serverRefreshCalls = 0;
     let serverLogin401Calls = 0;
     const createdTaskPayloads = [];
+    const updatedTaskPayloads = [];
     const updatedTaskStatusPayloads = [];
+    const updatedChecklistStatusPayloads = [];
     const deletedTaskIds = [];
 
     const server = http.createServer((req, res) => {
@@ -576,6 +585,41 @@ describe('DevFlow automatic Access Token renewal', () => {
           return;
         }
 
+        if (req.method === 'PUT' && req.url === '/api/task/updateTask/t1') {
+          updatedTaskPayloads.push(body);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Task updated',
+              data: {
+                _id: 't1',
+                title: body.title,
+                description: body.description,
+                checklist: body.checklist,
+              },
+            })
+          );
+          return;
+        }
+
+        if (req.method === 'PUT' && req.url === '/api/task/t1/checklist-status/chk_1') {
+          updatedChecklistStatusPayloads.push(body);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              success: true,
+              message: 'Checklist updated',
+              data: {
+                _id: 'chk_1',
+                title: 'Checklist retry',
+                isCompleted: body.isCompleted,
+              },
+            })
+          );
+          return;
+        }
+
         if (req.method === 'PUT' && req.url === '/api/task/t1') {
           updatedTaskStatusPayloads.push(body);
           res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -651,8 +695,17 @@ describe('DevFlow automatic Access Token renewal', () => {
       await loginUser({ email: 'alex@devflow.io', password: 'secret' });
       assert.equal(accessTokenVersion, 1);
 
-      // Simulate 6 simultaneous requests returning 401 + concurrent return revalidation.
-      const [dashboard, categories, tasks, created, statusUpdated, deleted] = await Promise.all([
+      // Simulate 8 simultaneous requests returning 401 + concurrent return revalidation.
+      const [
+        dashboard,
+        categories,
+        tasks,
+        created,
+        taskUpdated,
+        statusUpdated,
+        checklistUpdated,
+        deleted,
+      ] = await Promise.all([
         getDashboardData(),
         getCategories(),
         getTasks(),
@@ -661,7 +714,13 @@ describe('DevFlow automatic Access Token renewal', () => {
           description: 'Ensure POST JSON body survives 401 retry',
           checklist: [{ title: 'Check body', isCompleted: true }],
         }),
+        updateTask('t1', {
+          title: 'Updated retry title',
+          description: 'Ensure PUT updateTask JSON body survives 401 retry',
+          checklist: [{ title: 'Checklist retry', isCompleted: true }],
+        }),
         updateTaskStatus('t1', { isCompleted: true }),
+        updateChecklistItemStatus('t1', 'chk_1', { isCompleted: true }),
         deleteTask('t_del'),
         Promise.resolve().then(() => revalidateSessionOnReturn({ trigger: 'visibility' })),
       ]);
@@ -672,10 +731,22 @@ describe('DevFlow automatic Access Token renewal', () => {
       assert.deepEqual(categories, [{ id: 'c1', title: 'Core' }]);
       assert.equal(tasks[0].title, 'Ship auth');
       assert.equal(created.task.title, 'Verify retry payload');
+      assert.equal(taskUpdated.task.title, 'Updated retry title');
+      assert.deepEqual(taskUpdated.task.checklist, [{ title: 'Checklist retry', isCompleted: true }]);
       assert.equal(statusUpdated.task.completed, true);
+      assert.equal(checklistUpdated.checklistStatus.checklistId, 'chk_1');
+      assert.equal(checklistUpdated.checklistStatus.isCompleted, true);
       assert.deepEqual(deleted, { deletedId: 't_del', message: 'Deleted' });
       assert.deepEqual(deletedTaskIds, ['t_del']);
+      assert.deepEqual(updatedTaskPayloads, [
+        {
+          title: 'Updated retry title',
+          description: 'Ensure PUT updateTask JSON body survives 401 retry',
+          checklist: [{ title: 'Checklist retry', isCompleted: true }],
+        },
+      ]);
       assert.deepEqual(updatedTaskStatusPayloads, [{ isCompleted: true }]);
+      assert.deepEqual(updatedChecklistStatusPayloads, [{ isCompleted: true }]);
       assert.deepEqual(createdTaskPayloads, [
         {
           title: 'Verify retry payload',

@@ -1075,7 +1075,7 @@
 
 .df-task-checklist-preview-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.48rem;
   font-size: 0.75rem;
   line-height: 1.35;
@@ -1083,27 +1083,26 @@
   min-width: 0;
 }
 
-.df-task-checklist-preview-item span:last-child {
+.df-task-checklist-checkbox {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+
+.df-task-checklist-item-label {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.df-task-checklist-preview-item--done {
+.df-task-checklist-item-label--disabled {
+  cursor: default;
+}
+
+.df-task-checklist-preview-item--done .df-task-checklist-item-label {
   color: var(--df-text-muted);
   text-decoration: line-through;
-}
-
-.df-task-checklist-bullet {
-  width: 6px;
-  height: 6px;
-  border: 1.5px solid var(--df-border-strong);
-  transform: rotate(45deg);
-  flex-shrink: 0;
-}
-
-.df-task-checklist-bullet--done {
-  background-color: var(--df-blue);
-  border-color: var(--df-blue-light);
 }
 
 .df-create-task-btn {
@@ -1978,16 +1977,6 @@
 .df-task-checklist-empty {
   margin: 0.15rem 0 0;
   font-size: 0.78rem;
-  color: var(--df-text-muted);
-}
-
-.df-task-checklist--readonly {
-  margin-top: 0;
-}
-
-.df-task-checklist-note {
-  margin: 0;
-  font-size: 0.75rem;
   color: var(--df-text-muted);
 }
 

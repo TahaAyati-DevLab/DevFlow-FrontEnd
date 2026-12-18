@@ -51,17 +51,26 @@ import {
 } from '../../services/categoryService';
 import { getDashboardData } from '../../services/dashboardService';
 import {
+  applyChecklistStatusUpdate,
   applyTaskStatusUpdate,
+  applyTaskUpdate,
   createTask,
   deleteTask,
+  getChecklistItemIdentifier,
+  getChecklistItemUpdateKey,
   getTaskIdentifier,
   getTasks,
+  isChecklistItemCompleted,
   isTaskCompleted,
   removeTaskFromList,
   resolveTaskErrorMessage,
+  setChecklistItemCompleted,
   setTaskCompleted,
+  updateChecklistItemStatus,
+  updateTask,
   updateTaskStatus,
   type CreateTaskPayload,
+  type ToggleChecklistStatusOutcome,
 } from '../../services/taskService';
 import {
   LOGIN_WELCOME_DURATION_MS,
@@ -108,12 +117,15 @@ export function DashboardPage() {
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [tasksReloadNonce, setTasksReloadNonce] = useState(0);
   const [updatingTaskIds, setUpdatingTaskIds] = useState<Set<string>>(() => new Set());
+  const [updatingChecklistItemKeys, setUpdatingChecklistItemKeys] = useState<
+    Set<string>
+  >(() => new Set());
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [taskPendingEdit, setTaskPendingEdit] = useState<TaskItem | null>(null);
   const [taskPendingDelete, setTaskPendingDelete] = useState<TaskItem | null>(
     null
   );
-  const [editingTaskId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   const [categories, setCategories] = useState<CategoryItem[]>(EMPTY_CATEGORIES);
   const [isCategoriesLoading, setIsCategoriesLoading] = useState(true);
@@ -131,8 +143,12 @@ export function DashboardPage() {
   const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
   const noticeCounterRef = useRef(0);
   const createTaskAbortRef = useRef<AbortController | null>(null);
+  const updateTaskAbortRef = useRef<AbortController | null>(null);
   const deleteTaskAbortRef = useRef<AbortController | null>(null);
   const taskStatusAbortRefs = useRef<Map<string, AbortController>>(new Map());
+  const checklistStatusAbortRefs = useRef<
+    Map<string, { taskId: string; controller: AbortController }>
+  >(new Map());
   const createCategoryAbortRef = useRef<AbortController | null>(null);
   const updateCategoryAbortRef = useRef<AbortController | null>(null);
   const deleteCategoryAbortRef = useRef<AbortController | null>(null);
@@ -140,6 +156,7 @@ export function DashboardPage() {
   const isUpdatingTaskRef = useRef(false);
   const isDeletingTaskRef = useRef(false);
   const pendingTaskStatusIdsRef = useRef<Set<string>>(new Set());
+  const pendingChecklistStatusKeysRef = useRef<Set<string>>(new Set());
   const isUpdatingCategoryRef = useRef(false);
   const isDeletingCategoryRef = useRef(false);
   const latestTasksRequestIdRef = useRef(0);
@@ -364,15 +381,23 @@ export function DashboardPage() {
   useEffect(() => {
     const taskStatusAborts = taskStatusAbortRefs.current;
     const pendingTaskIds = pendingTaskStatusIdsRef.current;
+    const checklistStatusAborts = checklistStatusAbortRefs.current;
+    const pendingChecklistKeys = pendingChecklistStatusKeysRef.current;
 
     return () => {
       createTaskAbortRef.current?.abort();
+      updateTaskAbortRef.current?.abort();
       deleteTaskAbortRef.current?.abort();
       for (const controller of taskStatusAborts.values()) {
         controller.abort();
       }
       taskStatusAborts.clear();
       pendingTaskIds.clear();
+      for (const entry of checklistStatusAborts.values()) {
+        entry.controller.abort();
+      }
+      checklistStatusAborts.clear();
+      pendingChecklistKeys.clear();
       createCategoryAbortRef.current?.abort();
       updateCategoryAbortRef.current?.abort();
       deleteCategoryAbortRef.current?.abort();
@@ -393,6 +418,32 @@ export function DashboardPage() {
     []
   );
 
+  const abortPendingChecklistStatusForTask = useCallback((taskId: string) => {
+    const keysToRemove: string[] = [];
+    for (const [key, entry] of checklistStatusAbortRefs.current.entries()) {
+      if (entry.taskId === taskId) {
+        entry.controller.abort();
+        keysToRemove.push(key);
+      }
+    }
+    if (keysToRemove.length === 0) return;
+
+    for (const key of keysToRemove) {
+      checklistStatusAbortRefs.current.delete(key);
+      pendingChecklistStatusKeysRef.current.delete(key);
+    }
+    setUpdatingChecklistItemKeys((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const key of keysToRemove) {
+        if (next.delete(key)) {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
   const abortPendingTaskStatusUpdates = useCallback(() => {
     for (const controller of taskStatusAbortRefs.current.values()) {
       controller.abort();
@@ -400,6 +451,13 @@ export function DashboardPage() {
     taskStatusAbortRefs.current.clear();
     pendingTaskStatusIdsRef.current.clear();
     setUpdatingTaskIds(new Set());
+
+    for (const entry of checklistStatusAbortRefs.current.values()) {
+      entry.controller.abort();
+    }
+    checklistStatusAbortRefs.current.clear();
+    pendingChecklistStatusKeysRef.current.clear();
+    setUpdatingChecklistItemKeys(new Set());
   }, []);
 
   const handleRetry = useCallback(() => {
@@ -481,19 +539,64 @@ export function DashboardPage() {
 
   const handleUpdateTask = useCallback(
     async (task: TaskItem, payload: EditTaskFormPayload) => {
-      const taskId = getTaskDisplayId(task);
-      if (
-        !taskId ||
-        !payload.title.trim() ||
-        isUpdatingTaskRef.current ||
-        isDeletingTaskRef.current
-      ) {
-        return;
+      if (isUpdatingTaskRef.current || isDeletingTaskRef.current) return;
+
+      const taskId = getTaskIdentifier(task) ?? getTaskDisplayId(task);
+      if (!taskId) {
+        throw new Error(t.editTaskModal.errorFallback);
       }
 
-      showTransientActionNotice(t.states.taskEditUnavailable);
+      isUpdatingTaskRef.current = true;
+      setEditingTaskId(taskId);
+      updateTaskAbortRef.current?.abort();
+      const controller = new AbortController();
+      updateTaskAbortRef.current = controller;
+
+      try {
+        const result = await updateTask(
+          taskId,
+          {
+            title: payload.title,
+            description: payload.description,
+            checklist: payload.checklist,
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+
+        abortPendingChecklistStatusForTask(taskId);
+        latestTasksRequestIdRef.current += 1;
+        setTasks((prev) =>
+          prev.map((item) =>
+            (getTaskIdentifier(item) ?? getTaskDisplayId(item)) === taskId
+              ? applyTaskUpdate(item, result.task)
+              : item
+          )
+        );
+        setTasksError(null);
+        setIsTasksLoading(false);
+
+        const noticeMessage =
+          result.message?.trim() ||
+          `${t.states.taskUpdatedPrefix}${result.task.title}${t.states.taskUpdatedSuffix}`;
+        showTransientActionNotice(noticeMessage, 'success');
+      } finally {
+        isUpdatingTaskRef.current = false;
+        if (!controller.signal.aborted) {
+          setEditingTaskId(null);
+        }
+        if (updateTaskAbortRef.current === controller) {
+          updateTaskAbortRef.current = null;
+        }
+      }
     },
-    [showTransientActionNotice, t.states.taskEditUnavailable]
+    [
+      abortPendingChecklistStatusForTask,
+      showTransientActionNotice,
+      t.editTaskModal.errorFallback,
+      t.states.taskUpdatedPrefix,
+      t.states.taskUpdatedSuffix,
+    ]
   );
 
   const handleRequestDeleteTask = useCallback((task: TaskItem) => {
@@ -552,6 +655,7 @@ export function DashboardPage() {
           next.delete(taskId);
           return next;
         });
+        abortPendingChecklistStatusForTask(taskId);
 
         latestTasksRequestIdRef.current += 1;
         setTasks((prev) => removeTaskFromList(prev, taskId));
@@ -594,6 +698,7 @@ export function DashboardPage() {
       }
     },
     [
+      abortPendingChecklistStatusForTask,
       showTransientActionNotice,
       t.deleteTaskModal.errorFallback,
       t.states.taskDeletedPrefix,
@@ -734,6 +839,159 @@ export function DashboardPage() {
       }
     },
     [showTransientActionNotice, taskUpdateErrorMessages, tasks]
+  );
+
+  const checklistUpdateErrorMessages = useMemo(
+    () => ({
+      serverError: t.states.errorServer,
+      networkError: t.tasksCard.networkError,
+      notFoundError: t.tasksCard.checklistNotFoundError,
+      fallbackError: t.tasksCard.checklistUpdateErrorFallback,
+    }),
+    [
+      t.states.errorServer,
+      t.tasksCard.checklistNotFoundError,
+      t.tasksCard.checklistUpdateErrorFallback,
+      t.tasksCard.networkError,
+    ]
+  );
+
+  const handleToggleChecklistItem = useCallback(
+    async (
+      taskId: string,
+      checklistId: string
+    ): Promise<ToggleChecklistStatusOutcome> => {
+      if (!taskId || !checklistId) {
+        return { status: 'ignored' };
+      }
+
+      const updateKey = getChecklistItemUpdateKey(taskId, checklistId);
+      if (pendingChecklistStatusKeysRef.current.has(updateKey)) {
+        return { status: 'ignored' };
+      }
+
+      const targetTask = tasks.find(
+        (item) => (getTaskIdentifier(item) ?? getTaskDisplayId(item)) === taskId
+      );
+      if (!targetTask || !Array.isArray(targetTask.checklist)) {
+        return { status: 'ignored' };
+      }
+
+      const targetChecklistItem = targetTask.checklist.find(
+        (entry) => getChecklistItemIdentifier(entry) === checklistId
+      );
+      if (!targetChecklistItem) {
+        return { status: 'ignored' };
+      }
+
+      const previousCompleted = isChecklistItemCompleted(targetChecklistItem);
+      const nextCompleted = !previousCompleted;
+
+      pendingChecklistStatusKeysRef.current.add(updateKey);
+      setUpdatingChecklistItemKeys((prev) => {
+        const next = new Set(prev);
+        next.add(updateKey);
+        return next;
+      });
+      setTasks((prev) =>
+        prev.map((item) =>
+          (getTaskIdentifier(item) ?? getTaskDisplayId(item)) === taskId
+            ? setChecklistItemCompleted(item, checklistId, nextCompleted)
+            : item
+        )
+      );
+
+      const controller = new AbortController();
+      checklistStatusAbortRefs.current.set(updateKey, { taskId, controller });
+
+      try {
+        const result = await updateChecklistItemStatus(
+          taskId,
+          checklistId,
+          { isCompleted: nextCompleted },
+          controller.signal
+        );
+        if (controller.signal.aborted) {
+          return { status: 'ignored' };
+        }
+
+        setTasks((prev) =>
+          prev.map((item) => {
+            if ((getTaskIdentifier(item) ?? getTaskDisplayId(item)) !== taskId) {
+              return item;
+            }
+            let reconciled = applyChecklistStatusUpdate(
+              item,
+              result.checklistStatus,
+              checklistId
+            );
+            if (Array.isArray(item.checklist)) {
+              for (const prevEntry of item.checklist) {
+                const otherId = getChecklistItemIdentifier(prevEntry);
+                if (!otherId || otherId === checklistId) continue;
+                const otherKey = getChecklistItemUpdateKey(taskId, otherId);
+                if (pendingChecklistStatusKeysRef.current.has(otherKey)) {
+                  reconciled = setChecklistItemCompleted(
+                    reconciled,
+                    otherId,
+                    isChecklistItemCompleted(prevEntry)
+                  );
+                }
+              }
+            }
+            return reconciled;
+          })
+        );
+        setActionNotice((prev) => (prev?.tone === 'error' ? null : prev));
+
+        return {
+          status: 'succeeded',
+          checklistStatus: result.checklistStatus,
+        };
+      } catch (error: unknown) {
+        if (
+          axios.isCancel(error) ||
+          controller.signal.aborted ||
+          (error instanceof Error &&
+            (error.name === 'AbortError' || error.name === 'CanceledError'))
+        ) {
+          return { status: 'ignored' };
+        }
+
+        setTasks((prev) =>
+          prev.map((item) =>
+            (getTaskIdentifier(item) ?? getTaskDisplayId(item)) === taskId
+              ? setChecklistItemCompleted(item, checklistId, previousCompleted)
+              : item
+          )
+        );
+        const resolvedError = resolveTaskErrorMessage(
+          error,
+          checklistUpdateErrorMessages
+        );
+        showTransientActionNotice(resolvedError, 'error');
+        return {
+          status: 'failed',
+          errorMessage: resolvedError,
+        };
+      } finally {
+        pendingChecklistStatusKeysRef.current.delete(updateKey);
+        if (
+          checklistStatusAbortRefs.current.get(updateKey)?.controller === controller
+        ) {
+          checklistStatusAbortRefs.current.delete(updateKey);
+        }
+        if (!controller.signal.aborted) {
+          setUpdatingChecklistItemKeys((prev) => {
+            if (!prev.has(updateKey)) return prev;
+            const next = new Set(prev);
+            next.delete(updateKey);
+            return next;
+          });
+        }
+      }
+    },
+    [checklistUpdateErrorMessages, showTransientActionNotice, tasks]
   );
 
   const syncCategoriesFromBackend = useCallback(async (signal: AbortSignal) => {
@@ -1195,6 +1453,8 @@ export function DashboardPage() {
                       onRetry={handleRetryTasks}
                       onToggleTask={handleToggleTask}
                       updatingTaskIds={updatingTaskIds}
+                      onToggleChecklistItem={handleToggleChecklistItem}
+                      updatingChecklistItemKeys={updatingChecklistItemKeys}
                       onRequestEdit={handleRequestEditTask}
                       onRequestDelete={handleRequestDeleteTask}
                       editingTaskId={editingTaskId}
@@ -1278,6 +1538,8 @@ export function DashboardPage() {
                     onRetry={handleRetryTasks}
                     onToggleTask={handleToggleTask}
                     updatingTaskIds={updatingTaskIds}
+                    onToggleChecklistItem={handleToggleChecklistItem}
+                    updatingChecklistItemKeys={updatingChecklistItemKeys}
                     onRequestEdit={handleRequestEditTask}
                     onRequestDelete={handleRequestDeleteTask}
                     editingTaskId={editingTaskId}
@@ -1354,6 +1616,7 @@ export function DashboardPage() {
         task={taskPendingEdit}
         onClose={handleCloseEditTask}
         onSubmit={handleUpdateTask}
+        onToggleChecklistStatus={handleToggleChecklistItem}
       />
 
       <DeleteTaskModal
