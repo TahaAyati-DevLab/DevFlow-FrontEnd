@@ -121,6 +121,7 @@ export interface TranslationDictionary {
     activeHeading: string;
     allHeading: string;
     viewAll: string;
+    createAction: string;
     emptyDefault: string;
     emptyFiltered: string;
     statusOnTrack: string;
@@ -128,6 +129,29 @@ export interface TranslationDictionary {
     statusAtRisk: string;
     tasksLabel: string;
     assignedMembers: string;
+  };
+  projectModal: {
+    title: string;
+    closeLabel: string;
+    requiredLabel: string;
+    optionalLabel: string;
+    titleLabel: string;
+    titlePlaceholder: string;
+    descriptionLabel: string;
+    descriptionPlaceholder: string;
+    categoryLabel: string;
+    categoryPlaceholder: string;
+    categoryEmpty: string;
+    membersLabel: string;
+    membersPlaceholder: string;
+    membersSelectedLabel: string;
+    membersRemovePrefix: string;
+    membersEmpty: string;
+    creatorLabel: string;
+    creatorReadOnly: string;
+    creatorFallback: string;
+    cancel: string;
+    submit: string;
   };
   throughput: {
     heading: string;
@@ -429,6 +453,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       activeHeading: 'Active Projects',
       allHeading: 'All Projects',
       viewAll: 'View all',
+      createAction: 'Create Project',
       emptyDefault: 'No projects available.',
       emptyFiltered: 'No projects match the current filter.',
       statusOnTrack: 'On Track',
@@ -436,6 +461,29 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       statusAtRisk: 'At Risk',
       tasksLabel: 'tasks',
       assignedMembers: 'Assigned members',
+    },
+    projectModal: {
+      title: 'Create Project',
+      closeLabel: 'Close modal',
+      requiredLabel: 'Required',
+      optionalLabel: 'Optional',
+      titleLabel: 'Project Title',
+      titlePlaceholder: 'e.g. DevFlow Core Platform',
+      descriptionLabel: 'Description',
+      descriptionPlaceholder: 'Add a brief overview of the project...',
+      categoryLabel: 'Category',
+      categoryPlaceholder: 'Select a category',
+      categoryEmpty: 'No categories available.',
+      membersLabel: 'Project Members',
+      membersPlaceholder: 'Select project members',
+      membersSelectedLabel: 'Selected project members',
+      membersRemovePrefix: 'Remove',
+      membersEmpty: 'No members available.',
+      creatorLabel: 'Creator',
+      creatorReadOnly: 'Read-only',
+      creatorFallback: 'Authenticated user',
+      cancel: 'Cancel',
+      submit: 'Create Project',
     },
     throughput: {
       heading: 'Task Statistics',
@@ -740,6 +788,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       activeHeading: 'پروژه‌های فعال',
       allHeading: 'همه پروژه‌ها',
       viewAll: 'مشاهده همه',
+      createAction: 'ایجاد پروژه',
       emptyDefault: 'پروژه‌ای موجود نیست.',
       emptyFiltered: 'پروژه‌ای مطابق فیلتر فعلی یافت نشد.',
       statusOnTrack: 'طبق برنامه',
@@ -747,6 +796,29 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDictionary> = {
       statusAtRisk: 'در معرض خطر',
       tasksLabel: 'کار',
       assignedMembers: 'اعضای تخصیص‌یافته',
+    },
+    projectModal: {
+      title: 'ایجاد پروژه',
+      closeLabel: 'بستن پنجره',
+      requiredLabel: 'الزامی',
+      optionalLabel: 'اختیاری',
+      titleLabel: 'عنوان پروژه',
+      titlePlaceholder: 'مثلاً پلتفرم هسته DevFlow',
+      descriptionLabel: 'توضیحات',
+      descriptionPlaceholder: 'توضیح کوتاهی درباره پروژه بنویسید...',
+      categoryLabel: 'دسته‌بندی',
+      categoryPlaceholder: 'انتخاب دسته‌بندی',
+      categoryEmpty: 'دسته‌بندی‌ای موجود نیست.',
+      membersLabel: 'اعضای پروژه',
+      membersPlaceholder: 'انتخاب اعضای پروژه',
+      membersSelectedLabel: 'اعضای انتخاب‌شده پروژه',
+      membersRemovePrefix: 'حذف',
+      membersEmpty: 'عضوی موجود نیست.',
+      creatorLabel: 'سازنده',
+      creatorReadOnly: 'فقط خواندنی',
+      creatorFallback: 'کاربر احراز هویت‌شده',
+      cancel: 'انصراف',
+      submit: 'ایجاد پروژه',
     },
     throughput: {
       heading: 'آمار کارها',

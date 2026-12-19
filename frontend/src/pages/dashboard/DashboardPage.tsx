@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Info,
   Loader2,
+  Plus,
   RefreshCw,
   X,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { WelcomeOverviewCard } from '../../components/dashboard/WelcomeOverviewC
 import { StatCards } from '../../components/dashboard/StatCards';
 import { CategoriesSection } from '../../components/dashboard/CategoriesSection';
 import { CreateCategoryModal } from '../../components/dashboard/CreateCategoryModal';
+import { CreateProjectModal } from '../../components/dashboard/CreateProjectModal';
 import {
   CreateTaskModal,
   type EditTaskFormPayload,
@@ -120,6 +122,7 @@ export function DashboardPage() {
   const [updatingChecklistItemKeys, setUpdatingChecklistItemKeys] = useState<
     Set<string>
   >(() => new Set());
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
   const [taskPendingEdit, setTaskPendingEdit] = useState<TaskItem | null>(null);
   const [taskPendingDelete, setTaskPendingDelete] = useState<TaskItem | null>(
@@ -514,9 +517,13 @@ export function DashboardPage() {
     setCategoryPendingDelete(null);
   }, []);
 
-  const handleSelectNewProject = useCallback(() => {
-    showTransientActionNotice(t.states.projectCreateUnavailable);
-  }, [showTransientActionNotice, t.states.projectCreateUnavailable]);
+  const handleOpenCreateProject = useCallback(() => {
+    setIsCreateProjectOpen(true);
+  }, []);
+
+  const handleCloseCreateProject = useCallback(() => {
+    setIsCreateProjectOpen(false);
+  }, []);
 
   const handleOpenCreateTask = useCallback(() => {
     setIsCreateTaskOpen(true);
@@ -1282,7 +1289,7 @@ export function DashboardPage() {
       onSelectSection={setActiveSection}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
-      onNewProject={handleSelectNewProject}
+      onNewProject={handleOpenCreateProject}
       onNewCategory={handleOpenCreateCategory}
       onNewTask={handleOpenCreateTask}
       activities={activities}
@@ -1476,25 +1483,36 @@ export function DashboardPage() {
                     {t.projects.allHeading}
                   </h2>
 
-                  <div
-                    className="df-filter-pills cr-segment-track"
-                    role="tablist"
-                    aria-label={t.welcome.filterAriaLabel}
-                  >
-                    {statusFilters.map((filter) => (
-                      <button
-                        key={filter.value}
-                        type="button"
-                        role="tab"
-                        aria-selected={statusFilter === filter.value}
-                        className={`df-filter-pill${
-                          statusFilter === filter.value ? ' df-filter-pill--active' : ''
-                        }`}
-                        onClick={() => setStatusFilter(filter.value)}
-                      >
-                        {filter.label}
-                      </button>
-                    ))}
+                  <div className="df-projects-header-actions">
+                    <div
+                      className="df-filter-pills cr-segment-track"
+                      role="tablist"
+                      aria-label={t.welcome.filterAriaLabel}
+                    >
+                      {statusFilters.map((filter) => (
+                        <button
+                          key={filter.value}
+                          type="button"
+                          role="tab"
+                          aria-selected={statusFilter === filter.value}
+                          className={`df-filter-pill${
+                            statusFilter === filter.value ? ' df-filter-pill--active' : ''
+                          }`}
+                          onClick={() => setStatusFilter(filter.value)}
+                        >
+                          {filter.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="df-text-link-btn df-create-task-btn"
+                      onClick={handleOpenCreateProject}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      <span>{t.projects.createAction}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1605,6 +1623,12 @@ export function DashboardPage() {
           </>
         )}
       </div>
+
+      <CreateProjectModal
+        isOpen={isCreateProjectOpen}
+        onClose={handleCloseCreateProject}
+        creator={user}
+      />
 
       <CreateTaskModal
         isOpen={isCreateTaskOpen}

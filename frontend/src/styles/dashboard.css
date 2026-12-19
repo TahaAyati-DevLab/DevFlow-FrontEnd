@@ -1801,6 +1801,399 @@
   max-width: 520px;
 }
 
+.df-modal--project {
+  max-width: 540px;
+}
+
+.df-projects-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.df-project-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.df-project-field-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.df-field-required-mark {
+  color: var(--df-blue-light);
+  font-weight: 700;
+}
+
+.df-field-meta-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  background-color: var(--df-surface-recessed);
+  border: 1px solid var(--df-border);
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--df-text-muted);
+}
+
+.df-field-meta-tag--required {
+  background-color: var(--df-info-bg);
+  border-color: var(--df-info-border);
+  color: var(--df-blue-light);
+}
+
+.df-field-meta-tag--readonly {
+  color: var(--df-text-secondary);
+}
+
+/* Custom Single-Select Dropdown (Category) */
+.df-select-control {
+  position: relative;
+  min-width: 0;
+}
+
+.df-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.df-select-trigger--open,
+.df-select-trigger:focus-visible {
+  border-color: var(--df-blue);
+  background-color: var(--cr-input-bg-focus);
+  box-shadow: 0 0 0 2px var(--df-blue-focus);
+  outline: none;
+}
+
+.df-select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--df-text);
+}
+
+.df-select-value--placeholder {
+  color: var(--df-text-muted);
+}
+
+.df-select-chevron {
+  flex-shrink: 0;
+  color: var(--df-text-muted);
+  transition:
+    transform 0.16s var(--cr-ease),
+    color 0.15s var(--cr-ease);
+}
+
+.df-select-chevron--open {
+  transform: rotate(180deg);
+  color: var(--df-blue-light);
+}
+
+.df-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  z-index: 15;
+  max-height: 210px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.df-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--df-text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.df-select-option:hover,
+.df-select-option:focus-visible {
+  background-color: var(--df-surface-secondary);
+  border-color: var(--df-border-strong);
+  outline: none;
+}
+
+.df-select-option--selected {
+  background-color: var(--df-info-bg);
+  border-color: var(--df-info-border);
+  color: var(--df-blue-light);
+  font-weight: 600;
+}
+
+.df-select-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-select-option-check {
+  flex-shrink: 0;
+  color: var(--df-blue-light);
+}
+
+.df-select-empty {
+  padding: 0.65rem 0.75rem;
+  font-size: 0.8rem;
+  color: var(--df-text-muted);
+  text-align: center;
+}
+
+/* Multi-Select Member Picker */
+.df-member-select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.df-member-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.df-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  max-width: 100%;
+  padding: 0.22rem 0.3rem 0.22rem 0.35rem;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--df-text);
+}
+
+[dir='rtl'] .df-member-chip {
+  padding: 0.22rem 0.35rem 0.22rem 0.3rem;
+}
+
+.df-member-chip-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  background-color: var(--df-info-bg);
+  border: 1px solid var(--df-info-border);
+  color: var(--df-blue-light);
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.df-member-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-member-chip-remove {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--df-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.14s ease,
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .df-member-chip-remove:hover {
+    color: var(--df-error);
+    background-color: var(--df-error-bg);
+    border-color: var(--df-error-border);
+  }
+}
+
+.df-member-chip-remove:focus-visible {
+  outline: 2px solid var(--df-blue-light);
+  outline-offset: 1px;
+  color: var(--df-text);
+}
+
+.df-member-select-panel {
+  max-height: 208px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.df-member-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.48rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--df-text);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.df-member-option:hover,
+.df-member-option:focus-visible {
+  background-color: var(--df-surface-secondary);
+  border-color: var(--df-border-strong);
+  outline: none;
+}
+
+.df-member-option--selected {
+  background-color: var(--df-info-bg);
+  border-color: var(--df-info-border);
+}
+
+.df-member-option-check {
+  margin-top: 0;
+}
+
+.df-member-option-avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--df-blue-light);
+}
+
+.df-member-option-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.df-member-option-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--df-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-member-option-meta {
+  font-size: 0.72rem;
+  color: var(--df-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Read-only Creator Display */
+.df-creator-readonly {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.62rem 0.8rem;
+  min-width: 0;
+}
+
+.df-creator-avatar {
+  width: 32px;
+  height: 32px;
+  background-color: var(--df-blue);
+  clip-path: polygon(
+    5px 0,
+    calc(100% - 5px) 0,
+    100% 5px,
+    100% calc(100% - 5px),
+    calc(100% - 5px) 100%,
+    5px 100%,
+    0 calc(100% - 5px),
+    0 5px
+  );
+  color: var(--cr-on-blue-text);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.df-creator-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+}
+
+.df-creator-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--df-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-creator-handle {
+  font-size: 0.74rem;
+  color: var(--df-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .df-modal-textarea {
   height: auto;
   min-height: 84px;
@@ -2187,6 +2580,10 @@
   .df-task-checkbox,
   .df-status-banner-close,
   .df-modal-close,
+  .df-select-chevron,
+  .df-select-option,
+  .df-member-chip-remove,
+  .df-member-option,
   .df-task-checklist-add-btn,
   .df-task-modal-checklist-item-input,
   .df-task-modal-checklist-remove {
